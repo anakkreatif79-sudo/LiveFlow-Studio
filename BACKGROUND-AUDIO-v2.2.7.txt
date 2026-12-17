@@ -1,0 +1,21 @@
+LIVEFLOW v2.2.7 — BACKGROUND AUDIO BEHAVIOR
+
+Setup
+1. Deploy all files in the ZIP to the repository root.
+2. Open LiveFlow in the browser where it will be used.
+3. Open Suara & TTS and tap "Aktifkan audio latar & notifikasi" once.
+4. Allow notifications and verify the short confirmation beep is audible.
+5. Keep the LiveFlow tab open. Switching to another tab/app is the test; do not close or force-stop the browser.
+6. Test a LIVE event. In a background tab that the browser keeps running, LiveFlow attempts TTS/MP3 playback. If the page is suspended, Service Worker displays a system notification fallback.
+
+Technical behavior
+- Socket.IO alert handlers no longer discard messages when document.hidden is true.
+- A persistent HTMLAudioElement is reused for MP3 and built-in alert tone playback.
+- navigator.audioSession.type = "transient" is requested only when available. Media Session metadata and play/pause handlers are registered when supported.
+- The push worker relays each event to an open dashboard and waits briefly for an acknowledgement. Without acknowledgement it posts an OS notification. This is meant to avoid unnecessary duplicates and preserve an audible fallback if the JS page is suspended.
+
+Limitations
+- Browser APIs cannot prevent a user or operating system from closing/force-stopping a browser or killing a tab process.
+- iOS Safari/WebKit may suspend the page when backgrounded; SpeechSynthesis in particular is not a guaranteed background TTS engine. In that case the fallback is a system notification sound, not custom MP3 or dynamic speech.
+- Audio Session API and Media Session behavior varies by browser and OS version. Their presence does not guarantee that background JavaScript will keep running.
+- User must test on the target device. This package has syntax checks only; there is no physical-device validation in the build environment.

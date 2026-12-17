@@ -1,10 +1,18 @@
-LIVEFLOW STUDIO v2.2.4 — iOS SAFARI TTS RELIABILITY FIX
+LIVEFLOW STUDIO v2.2.7 — BACKGROUND AUDIO + SMART PUSH FALLBACK
 
-- Start Test TTS and Enable Audio speech synchronously from the user tap before awaiting Web Audio unlock.
-- Resume speechSynthesis before the first asynchronous boundary in the audio-unlock flow.
-- On iPhone/iPad, prioritize TTS before Web Audio alert tones to reduce audio-session contention.
-- Resume the speech engine when the page becomes visible again.
-- Keep the shared sequential audio queue and existing TikTok, overlay, database, account, and Web Push features.
-- Existing LIVEFLOW_JWT_SECRET and VAPID keys remain valid; do not regenerate them.
+What changed
+- Removed the hidden-tab guard that previously discarded live:speak and live:alert events.
+- Uses one persistent HTMLAudioElement for uploaded MP3 and built-in alert sound playback.
+- Adds optional Audio Session API transient-alert mode and Media Session metadata/controls when supported by the browser.
+- Background Alert button primes the actual HTML media element from the user's tap before requesting Web Push permission.
+- TTS has separate start and finish watchdogs; the queue is capped at 12 pending items on iOS and 40 elsewhere.
+- Service Worker first relays a pushed event to an open LiveFlow dashboard. If that page responds, it plays the alert and acknowledges it. If the page is suspended or unavailable, the Service Worker shows a normal OS notification instead.
+- Socket and push deliveries share an event ID to prevent a pushed fallback from duplicating a Socket.IO alert.
+- Built-in fallback alert tone now uses an audio file / HTMLMediaElement rather than a Web Audio oscillator.
 
-Important: These changes address identifiable Safari timing/routing issues in the source. They have passed static source checks, but still require testing on a real iPhone Safari device. Browser TTS cannot be guaranteed while Safari is backgrounded or the iPhone is locked; Web Push in that state provides system notification sounds, not dynamic spoken comments.
+Important platform notes
+- Desktop/Android browsers may keep a background tab's page and media pipeline active; this release now processes alerts while document.hidden is true.
+- iOS Safari/WebKit may suspend JavaScript and/or background audio. Audio Session and Media Session APIs are best-effort signals, not a way to override OS suspension.
+- Web Push can still display an OS notification when the page does not acknowledge the event. Service Worker cannot generate arbitrary TTS/MP3 audio by itself.
+- Closing/force-stopping the browser or closing the LiveFlow tab ends page-based TTS/MP3. This is not equivalent to switching to another app or tab.
+- No real iPhone/Android hardware test was available in this build environment.

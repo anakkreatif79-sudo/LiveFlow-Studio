@@ -10,6 +10,10 @@ let audioUnlocked = false;
 const audioQueue = [];
 let audioQueueRunning = false;
 let activeAudioElement = null;
+let alertAudioElement = null;
+let mediaSessionReady = false;
+const handledSocketEventIds = new Set();
+const pushFallbackEventIds = new Set();
 let keepAwakeRequested = false;
 let noSleepInstance = null;
 let nativeWakeLock = null;
@@ -309,6 +313,123 @@ async function loadSounds() {
   try { state.sounds = await api('/api/sounds'); renderSoundSelects(); } catch (error) { console.error(error); }
 }
 
+function rememberEventId(collection, value) {
+  const id = String(value || '').trim();
+  if (!id) return;
+  collection.add(id);
+  while (collection.size > 400) collection.delete(collection.values().next().value);
+}
+
+function setBrowserAudioSession() {
+  // The Audio Session API is optional. Safari exposes it on supported versions;
+  // unsupported browsers simply continue with their normal media policy.
+  try {
+    if (navigator.audioSession && 'type' in navigator.audioSession) {
+      navigator.audioSession.type = 'transient';
+      return true;
+    }
+  } catch (error) {
+    console.warn('Audio Session API could not be enabled:', error);
+  }
+  return false;
+}
+
+function updateMediaSessionPlayback(stateValue) {
+  try {
+    if (!('mediaSession' in navigator)) return false;
+    if (window.MediaMetadata) {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: 'LiveFlow LIVE Alerts',
+        artist: 'LiveFlow Studio',
+        album: 'TikTok LIVE Audio'
+      });
+    }
+    navigator.mediaSession.playbackState = stateValue;
+    return true;
+  } catch (error) {
+    console.warn('Media Session update failed:', error);
+    return false;
+  }
+}
+
+function configureBackgroundMediaSession() {
+  if (!('mediaSession' in navigator)) return false;
+  if (!mediaSessionReady) {
+    try {
+      navigator.mediaSession.setActionHandler('play', () => {
+        setBrowserAudioSession();
+        try { window.speechSynthesis?.resume(); } catch {}
+        if (alertAudioElement?.paused && alertAudioElement.src) {
+          alertAudioElement.play().catch(error => console.warn('Media-session resume failed:', error));
+        }
+      });
+      navigator.mediaSession.setActionHandler('pause', () => {
+        try { alertAudioElement?.pause(); } catch {}
+        try { window.speechSynthesis?.pause(); } catch {}
+        updateMediaSessionPlayback('paused');
+      });
+      mediaSessionReady = true;
+    } catch (error) {
+      console.warn('Media Session handlers unavailable:', error);
+    }
+  }
+  updateMediaSessionPlayback('none');
+  return true;
+}
+
+function getAlertAudioElement() {
+  if (!alertAudioElement) {
+    alertAudioElement = document.createElement('audio');
+    alertAudioElement.preload = 'auto';
+    alertAudioElement.playsInline = true;
+    alertAudioElement.setAttribute('playsinline', '');
+    alertAudioElement.setAttribute('webkit-playsinline', '');
+    alertAudioElement.setAttribute('aria-hidden', 'true');
+    alertAudioElement.style.position = 'fixed';
+    alertAudioElement.style.width = '1px';
+    alertAudioElement.style.height = '1px';
+    alertAudioElement.style.opacity = '0';
+    alertAudioElement.style.pointerEvents = 'none';
+    document.body.appendChild(alertAudioElement);
+  }
+  return alertAudioElement;
+}
+
+function handleBackgroundPushMessage(message, replyPort) {
+  const payload = message?.payload || {};
+  if (payload.forceNotification === true || payload.eventType === 'test') {
+    try { replyPort?.postMessage({ handled: false }); } catch {}
+    return;
+  }
+  // Give the matching Socket.IO event a moment to arrive first. This keeps the
+  // action-specific sound/TTS from being replaced by the generic push fallback.
+  setTimeout(() => {
+    const eventId = String(payload.eventId || '');
+    if (eventId && handledSocketEventIds.has(eventId)) {
+      try { replyPort?.postMessage({ handled: true }); } catch {}
+      return;
+    }
+    // Without a user unlock, let the Service Worker show a normal OS notification.
+    if (!audioUnlocked) {
+      try { replyPort?.postMessage({ handled: false }); } catch {}
+      return;
+    }
+    if (eventId) rememberEventId(pushFallbackEventIds, eventId);
+    const settings = state.settings || {};
+    handleDashboardAlert({
+      eventId,
+      title: payload.title || 'Aktivitas TikTok LIVE',
+      message: payload.body || 'Ada aktivitas LIVE baru.',
+      kind: payload.eventType || 'event',
+      soundUrl: payload.soundUrl || '',
+      speak: Boolean(payload.speak && settings.ttsEnabled !== false),
+      ttsText: payload.ttsText || payload.body || payload.title || 'Ada aktivitas LIVE baru.',
+      settings
+    }, 'push');
+    try { replyPort?.postMessage({ handled: true }); } catch {}
+  }, 420);
+}
+
 function webPushEventsFromForm() {
   return Object.fromEntries(['comment', 'gift', 'follow', 'share', 'like', 'join'].map(type => [type, $(`#web-push-${type}`)?.checked === true]));
 }
@@ -320,6 +441,14 @@ function renderWebPushSettings() {
     const control = $(`#web-push-${type}`);
     if (control) control.checked = Boolean(events[type]);
   }
+  const backgroundStatus = $('#background-alert-status');
+  const backgroundButton = $('#background-alert-enable');
+  if (backgroundStatus) {
+    backgroundStatus.textContent = settings.webPushEnabled
+      ? 'Audio latar dan fallback notifikasi aktif. Biarkan tab LiveFlow tetap terbuka agar browser dapat memproses event.'
+      : 'Belum aktif. Ketuk tombol untuk menyiapkan audio browser dan mendaftarkan notifikasi cadangan.';
+  }
+  if (backgroundButton) backgroundButton.textContent = settings.webPushEnabled ? 'Perbarui audio & notifikasi latar' : 'Aktifkan audio latar & notifikasi';
 }
 function base64UrlToUint8Array(value) {
   const padding = '='.repeat((4 - value.length % 4) % 4);
@@ -377,6 +506,45 @@ async function saveWebPushSettings() {
     toast('Pengaturan Web Push disimpan.');
   } catch (error) { toast(error.message); }
 }
+async function enableBackgroundAlertMode() {
+  const button = $('#background-alert-enable');
+  if (button) { button.disabled = true; button.textContent = 'Mengaktifkan…'; }
+  // Activate browser media permissions before any network/permission await.
+  setBrowserAudioSession();
+  configureBackgroundMediaSession();
+  const warmupAudio = playMp3Now(apiUrl('/assets/liveflow-alert-tone.wav'), 0.28);
+  void unlockBrowserAudio();
+  // Start Notification.requestPermission immediately in the tap handler, before
+  // awaiting the warm-up sound (Safari requires a direct user gesture).
+  const pushSetup = enableWebPushForThisDevice();
+  let mediaWarmupSucceeded = false;
+  try { await warmupAudio; mediaWarmupSucceeded = true; }
+  catch (error) { console.warn('Background media warm-up did not play:', error); }
+  try {
+    await pushSetup;
+    let events = webPushEventsFromForm();
+    // If the account has no event selected yet, enable the two common essentials.
+    if (!Object.values(events).some(Boolean)) {
+      events = { comment: false, gift: true, follow: true, share: false, like: false, join: false };
+    }
+    const result = await api('/api/web-push/settings', {
+      method: 'PUT',
+      body: JSON.stringify({ enabled: true, events })
+    });
+    state.settings.webPushEnabled = Boolean(result.enabled);
+    state.settings.webPushEvents = result.events || events;
+    renderWebPushSettings();
+    toast(mediaWarmupSucceeded ? 'Audio browser dan notifikasi cadangan berhasil disiapkan.' : 'Notifikasi cadangan aktif. Ketuk Aktifkan suara browser jika audio khusus belum siap.');
+    await refreshWebPushStatus();
+  } catch (error) {
+    const status = $('#background-alert-status');
+    if (status) status.textContent = error.message || 'Mode alert latar belum dapat diaktifkan.';
+    toast(error.message || 'Mode alert latar gagal diaktifkan.');
+  } finally {
+    if (button) { button.disabled = false; button.textContent = state.settings.webPushEnabled ? 'Perbarui audio & notifikasi latar' : 'Aktifkan audio latar & notifikasi'; }
+  }
+}
+
 async function sendWebPushTest() {
   const button = $('#web-push-test');
   if (button) { button.disabled = true; button.textContent = 'Mengirim…'; }
@@ -467,6 +635,9 @@ function setTtsStatus(message, tone = 'info') {
 }
 
 async function unlockBrowserAudio() {
+  // Set the optional platform playback session during a real user gesture.
+  setBrowserAudioSession();
+  configureBackgroundMediaSession();
   // Resume speech synchronously, before the first await. Safari may lose the
   // original tap's user-activation context if this is delayed until after
   // AudioContext.resume() has completed.
@@ -494,68 +665,68 @@ async function unlockBrowserAudio() {
     toast(audioUnlocked ? 'Speaker browser berhasil diaktifkan.' : 'Mesin TTS perangkat sudah dibangunkan.');
     return Boolean(audioUnlocked || synth);
   } catch (error) {
-    audioUnlocked = false;
+    // Do not revoke an HTMLMediaElement unlock that already succeeded.
+    audioUnlocked = Boolean(audioUnlocked || synth);
     setTtsStatus(`Audio browser belum aktif: ${error.message || 'izin audio ditolak'}. TTS masih dapat dicoba melalui tombol Tes Suara.`, 'error');
-    return Boolean(synth);
+    return Boolean(audioUnlocked);
   }
 }
 
 async function playDashboardToneNow() {
-  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-  if (!AudioContextClass) throw new Error('Web Audio tidak tersedia di browser ini.');
-  if (!audioContext || audioContext.state === 'closed') audioContext = new AudioContextClass();
-  if (audioContext.state !== 'running') await audioContext.resume();
-  if (audioContext.state !== 'running') throw new Error('Audio browser terkunci. Klik Aktifkan suara browser.');
-  audioUnlocked = true;
-  const now = audioContext.currentTime + 0.025;
-  const oscillators = [880, 1175].map((frequency, index) => {
-    const oscillator = audioContext.createOscillator();
-    const gain = audioContext.createGain();
-    const start = now + index * 0.13;
-    oscillator.type = 'sine';
-    oscillator.frequency.value = frequency;
-    gain.gain.setValueAtTime(0.0001, start);
-    gain.gain.exponentialRampToValueAtTime(0.15, start + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.19);
-    oscillator.connect(gain); gain.connect(audioContext.destination);
-    return new Promise(resolve => {
-      oscillator.addEventListener('ended', resolve, { once: true });
-      oscillator.start(start); oscillator.stop(start + 0.2);
-    });
-  });
-  await Promise.all(oscillators);
+  // Use a real media element rather than an oscillator so browsers that support
+  // background media playback can keep the alert on their native media pipeline.
+  await playMp3Now(apiUrl('/assets/liveflow-alert-tone.wav'), state.settings.speechVolume ?? 0.75);
 }
 
 function playMp3Now(url, volume = 0.9) {
   if (!url) return Promise.resolve();
   return new Promise(async (resolve, reject) => {
-    const audio = new Audio(url);
+    const audio = getAlertAudioElement();
     activeAudioElement = audio;
+    audio.pause();
+    try { audio.currentTime = 0; } catch {}
     audio.preload = 'auto';
     audio.volume = Math.min(1, Math.max(0, Number(volume ?? 0.9)));
     let settled = false;
     let timeout = null;
-    const finish = error => {
-      if (settled) return;
-      settled = true;
+    const cleanup = () => {
       if (timeout) clearTimeout(timeout);
       audio.removeEventListener('ended', onEnded);
       audio.removeEventListener('error', onError);
+      audio.removeEventListener('loadedmetadata', onMetadata);
+    };
+    const finish = error => {
+      if (settled) return;
+      settled = true;
+      cleanup();
       if (activeAudioElement === audio) activeAudioElement = null;
-      if (error) reject(error); else resolve();
+      if (error) {
+        updateMediaSessionPlayback('none');
+        reject(error);
+      } else {
+        updateMediaSessionPlayback('none');
+        resolve();
+      }
     };
     const onEnded = () => finish();
     const onError = () => finish(new Error('File audio gagal dimuat atau formatnya tidak didukung.'));
-    audio.addEventListener('ended', onEnded, { once: true });
-    audio.addEventListener('error', onError, { once: true });
-    audio.addEventListener('loadedmetadata', () => {
+    const onMetadata = () => {
       const duration = Number.isFinite(audio.duration) ? audio.duration : 90;
       timeout = setTimeout(() => finish(new Error('Pemutaran MP3 terlalu lama atau terhenti.')), Math.min(180000, Math.max(15000, duration * 1000 + 8000)));
-    }, { once: true });
+    };
+    audio.addEventListener('ended', onEnded, { once: true });
+    audio.addEventListener('error', onError, { once: true });
+    audio.addEventListener('loadedmetadata', onMetadata, { once: true });
     try {
+      audio.src = String(url);
+      audio.load();
       await audio.play();
+      audioUnlocked = true;
+      updateMediaSessionPlayback('playing');
       if (!timeout) timeout = setTimeout(() => finish(new Error('MP3 tidak selesai diputar.')), 90000);
-    } catch (error) { finish(error); }
+    } catch (error) {
+      finish(error);
+    }
   });
 }
 
@@ -581,17 +752,29 @@ function playSpeechNow(item) {
     utterance.volume = Math.min(1, Math.max(0, Number(settings.speechVolume ?? 0.9)));
     utterance.pitch = 1;
     let finished = false;
+    let startWatchdog = null;
+    let finishWatchdog = null;
     const finish = error => {
       if (finished) return;
       finished = true;
-      clearTimeout(watchdog);
+      if (startWatchdog) clearTimeout(startWatchdog);
+      if (finishWatchdog) clearTimeout(finishWatchdog);
+      updateMediaSessionPlayback('none');
       if (error) reject(error); else resolve();
     };
-    const watchdog = setTimeout(() => {
-      try { synth.cancel(); } catch { /* ignore */ }
-      finish(new Error('TTS tidak selesai. Browser mungkin menangguhkan pemutaran.'));
-    }, Math.min(90000, Math.max(15000, item.text.length * 180)));
-    utterance.onstart = () => setTtsStatus(`Sedang membacakan: ${item.text.slice(0, 90)}`, 'success');
+    startWatchdog = setTimeout(() => {
+      try { synth.cancel(); } catch {}
+      finish(new Error('Safari menerima perintah TTS tetapi tidak memulai suara. Aktifkan audio latar lagi dan pastikan halaman tidak ditutup.'));
+    }, 8500);
+    utterance.onstart = () => {
+      if (startWatchdog) clearTimeout(startWatchdog);
+      updateMediaSessionPlayback('playing');
+      setTtsStatus(`Sedang membacakan: ${item.text.slice(0, 90)}`, 'success');
+      finishWatchdog = setTimeout(() => {
+        try { synth.cancel(); } catch {}
+        finish(new Error('Pemutaran TTS terlalu lama dan dihentikan agar antrean tidak macet.'));
+      }, Math.min(50000, Math.max(12000, item.text.length * 150)));
+    };
     utterance.onend = () => finish();
     utterance.onerror = event => finish(new Error(`TTS gagal (${event.error || 'kesalahan suara'}).`));
     try {
@@ -613,7 +796,11 @@ function enqueueAudioItems(items) {
   const valid = items.filter(Boolean);
   if (!valid.length) return;
   audioQueue.push(...valid);
-  if (audioQueue.length > 120) audioQueue.splice(0, audioQueue.length - 120);
+  const maxPending = isIOSBrowser() ? 12 : 40;
+  while (audioQueue.length > maxPending) {
+    const oldestSpeech = audioQueue.findIndex(item => item?.kind === 'speech');
+    audioQueue.splice(oldestSpeech >= 0 ? oldestSpeech : 0, 1);
+  }
   updateAudioQueueStatus();
   void drainAudioQueue();
 }
@@ -700,8 +887,9 @@ function handleDashboardSpeak(payload) {
   speak(payload.text, payload.settings || state.settings);
 }
 
-function handleDashboardAlert(payload) {
+function handleDashboardAlert(payload, source = 'socket') {
   if (!payload) return;
+  if (source === 'socket' && payload.eventId) rememberEventId(handledSocketEventIds, payload.eventId);
   const message = [payload.title, payload.message].filter(Boolean).join(' — ');
   if (message) toast(message);
   const settings = { ...state.settings, ...(payload.settings || {}) };
@@ -1078,6 +1266,8 @@ function initListeners() {
   $('#studio-orientation')?.addEventListener('change', event => { state.workspaceOrientation = event.target.value; renderStudioWorkspace(); });
   $('#studio-connect-shortcut')?.addEventListener('click', () => { navigate('dashboard'); $('#username-input')?.focus(); });
 
+  $('#background-alert-enable')?.addEventListener('click', enableBackgroundAlertMode);
+
   $('#web-push-enable')?.addEventListener('click', async () => {
     const button = $('#web-push-enable');
     button.disabled = true; button.textContent = 'Mengaktifkan…';
@@ -1157,8 +1347,14 @@ function startSocket() {
     socket.on('state:update', payload => applyState(payload));
     socket.on('connection:update', connection => { state.connection = connection; renderConnection(); renderStudioWorkspace(); });
     socket.on('live:event', event => { state.events.unshift(event); if (state.events.length > 150) state.events.length = 150; renderEvents(); });
-    socket.on('live:speak', payload => { if (!document.hidden) handleDashboardSpeak(payload); });
-    socket.on('live:alert', payload => { if (!document.hidden) handleDashboardAlert(payload); });
+    // Do not discard alerts just because the dashboard tab is hidden. Browsers
+    // that keep background pages active can continue through the HTML media pipeline.
+    socket.on('live:speak', payload => handleDashboardSpeak(payload));
+    socket.on('live:alert', payload => {
+      const eventId = String(payload?.eventId || '');
+      if (eventId && pushFallbackEventIds.has(eventId)) return;
+      handleDashboardAlert(payload, 'socket');
+    });
     // Direct TikTok HLS player is the primary Workspace video source. Legacy screen-mirror events are ignored.
     socket.on('connect_error', error => {
       if (/unauthorized|akses ditolak/i.test(error.message || '')) {
@@ -1197,7 +1393,14 @@ async function enterWorkspace() {
 
 async function boot() {
   initNavigation(); initListeners();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/service-worker.js').catch(error => console.warn('Service worker registration failed:', error));
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', event => {
+      if (event.data?.type === 'LIVEFLOW_BACKGROUND_ALERT') {
+        handleBackgroundPushMessage(event.data, event.ports?.[0]);
+      }
+    });
+    navigator.serviceWorker.register('/service-worker.js').catch(error => console.warn('Service worker registration failed:', error));
+  }
   window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); installPromptEvent = event; pwaInstallAvailable = true; });
   document.addEventListener('visibilitychange', async () => {
     socket?.emit('client:visibility', { visible: document.visibilityState === 'visible' });

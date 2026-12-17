@@ -2,7 +2,7 @@
   "id": "/",
   "name": "LiveFlow Studio — Workspace LIVE",
   "short_name": "LiveFlow",
-  "description": "LiveFlow Studio universal PWA dengan Web Push lintas perangkat.",
+  "description": "LiveFlow Studio dengan TTS/MP3 melalui audio browser dan fallback Web Push saat halaman tertangguh.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

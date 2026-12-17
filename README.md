@@ -1,4 +1,4 @@
-# LiveFlow Studio v2.2.4 — Universal Web Push + iOS Safari TTS reliability
+# LiveFlow Studio v2.2.7 — Background Audio + Smart Push Fallback
 
 LiveFlow is a single responsive PWA for Android, iPhone/iPad Home Screen web apps (iOS/iPadOS 16.4+), and desktop browsers.
 
@@ -32,4 +32,13 @@ Open the deployed website in Safari → Share → Add to Home Screen. Open the L
 
 ## Supported experience
 
-One website works on Android, iPhone, laptop, and desktop. Background mode is provided by OS Web Push notifications, not by keeping a browser tab alive. This avoids relying on hidden-tab JavaScript or an always-running native companion.
+One website works on Android, iPhone, laptop, and desktop. When the browser keeps the LiveFlow page active in a background tab, the page can continue handling Socket.IO alerts and playing TTS/MP3. Web Push is the fallback when the browser suspends the page.
+
+
+## Background Audio Mode (v2.2.7)
+Open **Suara & Text-to-Speech** and choose **Aktifkan audio latar & notifikasi**. This registers the current browser/PWA for Web Push and enables background system notifications. Event types can be changed under **Pengaturan → Notifikasi latar lintas perangkat**.
+
+When the page is suspended, background alerts use the device's normal notification sound. A Service Worker cannot generate arbitrary dynamic TTS or play uploaded MP3 files by itself. Keep the LiveFlow tab open while switching to TikTok or another app. Closing the tab or force-stopping the browser ends page-based TTS/MP3. iPhone/iPad users must install the PWA from Safari's **Add to Home Screen** flow before subscribing to Web Push; iOS may still suspend background page audio.
+
+
+For the current browser audio behavior and platform limits, see `BACKGROUND-AUDIO-v2.2.7.txt`. The web page now processes Socket.IO audio events while hidden, reuses a persistent HTML audio element, and lets the Service Worker relay pushes to an open dashboard before falling back to an OS notification.

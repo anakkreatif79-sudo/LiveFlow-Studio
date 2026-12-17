@@ -1,4 +1,4 @@
-LIVEFLOW STUDIO v2.2.4 — DEPLOY CEPAT
+LIVEFLOW STUDIO v2.2.7 — DEPLOY CEPAT
 
 1. Extract this ZIP.
 2. Upload the CONTENTS of the extracted folder directly to the root of the GitHub repository connected to Netlify. Replace the old files and commit.
@@ -6,6 +6,11 @@ LIVEFLOW STUDIO v2.2.4 — DEPLOY CEPAT
 4. Keep Build command `npm run build`, Publish directory `public`, and Node `24` (netlify.toml also defines these).
 5. Keep these existing Netlify Environment Variables; do not regenerate them: LIVEFLOW_JWT_SECRET, WEB_PUSH_VAPID_PUBLIC_KEY, WEB_PUSH_VAPID_PRIVATE_KEY, WEB_PUSH_SUBJECT.
 6. Netlify should deploy automatically after the GitHub commit. Check that Build succeeds and Deploy summary reports Server deployed.
-7. On iPhone Safari, open the dashboard, tap Aktifkan suara browser once, then test Tes Suara. Verify real LIVE comments only after the test works repeatedly.
+7. Setelah deploy, buka halaman Suara & TTS → tekan Aktifkan audio latar & notifikasi → izinkan notifikasi. Pengaturan awal akan mengaktifkan Gift dan Follow jika belum ada event yang dipilih.
+8. Buka Pengaturan → Notifikasi latar lintas perangkat untuk memilih event tambahan dan mengirim tes notifikasi.
+9. Untuk iPhone/iPad, buka lewat Safari → Bagikan → Tambahkan ke Layar Utama, buka ikon LiveFlow, lalu aktifkan audio latar & notifikasi.
+10. TTS dan MP3 khusus tetap digunakan saat dashboard aktif. Saat halaman ditangguhkan/ditutup, yang berbunyi adalah notifikasi sistem perangkat.
 
 Do not commit or share WEB_PUSH_VAPID_PRIVATE_KEY.
+
+10. Uji audio latar dengan membuka LIVE, mengaktifkan audio browser, lalu berpindah tab/aplikasi tanpa menutup browser. Browser yang tetap menjalankan halaman akan memainkan TTS/MP3; bila halaman ditangguhkan, Web Push menjadi cadangan.

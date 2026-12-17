@@ -11,11 +11,11 @@
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <title>LiveFlow Studio</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/styles.css?v=2.2.1">
+  <link rel="stylesheet" href="/styles.css?v=2.2.7">
   <script src="/runtime-config.js"></script>
   <script defer src="/vendor/NoSleep.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/hls.js@1.7.5/dist/hls.min.js"></script>
-  <script defer src="/app.js?v=2.2.1"></script>
+  <script defer src="/app.js?v=2.2.7"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -76,7 +76,7 @@
           </div>
 
           <div class="device-tools-card" aria-label="Kontrol perangkat">
-            <div class="device-tool-copy"><strong>Siap untuk LIVE?</strong><small id="keep-awake-status">Layar dapat tidur mengikuti pengaturan perangkat.</small></div>
+            <div class="device-tool-copy"><strong>Siap untuk LIVE?</strong><small id="keep-awake-status">Menahan layar saat LiveFlow terbuka; bukan pengunci aplikasi latar.</small></div>
             <div class="device-tool-actions">
               <button class="button button-light" id="keep-awake-button" type="button">☀️ Cegah layar tidur</button>
               <button class="button button-light" id="install-app-button" type="button">＋ Pasang aplikasi</button>
@@ -153,9 +153,9 @@
                 <a class="button button-light button-block studio-tiktok-link" id="studio-open-tiktok" href="https://www.tiktok.com/live" target="_blank" rel="noopener">Buka TikTok LIVE ↗</a>
               </article>
               <article class="panel studio-help-card">
-                <div class="panel-heading"><div><h3>Audio Companion</h3><p>Aplikasi native diperlukan untuk audio saat browser tidak aktif.</p></div><span class="pill pill-green">ANDROID</span></div>
-                <ol><li>Login dengan akun LiveFlow yang sama.</li><li>Tekan <b>Mulai audio latar</b>.</li><li>Buka TikTok. Companion menerima event dan memutar alert/TTS dari speaker perangkat.</li></ol>
-                <p class="field-help">Untuk iPhone diperlukan aplikasi iOS native. Safari/PWA tidak dapat menjamin audio dan koneksi terus berjalan setelah ditangguhkan.</p>
+                <div class="panel-heading"><div><h3>Mode Audio Latar Browser</h3><p>LiveFlow mencoba memutar alert dan TTS saat tab berada di belakang.</p></div><span class="pill pill-green">WEB AUDIO</span></div>
+                <ol><li>Buka <b>Suara &amp; TTS</b>, lalu aktifkan <b>audio latar &amp; notifikasi</b>.</li><li>Izinkan notifikasi sistem dan pastikan bunyi tes terdengar.</li><li>Biarkan tab LiveFlow tetap terbuka, lalu pindah ke TikTok atau aplikasi lain.</li></ol>
+                <p class="field-help">Jika sistem menangguhkan halaman, LiveFlow mengirim notifikasi sistem sebagai cadangan. Jangan tutup tab atau paksa berhenti browser. iOS dapat membatasi TTS saat halaman di latar.</p>
               </article>
             </div>
           </div>
@@ -255,7 +255,23 @@
               <small class="field-help">File MP3 diputar sebagai rekaman alert. Upload MP3 tidak otomatis mengkloning suara untuk membacakan teks.</small>
             </article>
           </div>
-          <div class="tip-banner subtle-banner"><span>ⓘ</span><div><strong>Speaker dashboard dan batas HP</strong><p>Di komputer, suara diputar langsung dari tab LiveFlow. Di HP, pasang LiveFlow ke layar utama agar mudah dibuka. Namun Android/iPhone dapat menangguhkan tab atau PWA saat kamu pindah ke TikTok atau mengunci layar. Website tidak bisa menjamin TTS/alert tetap berjalan di latar belakang; untuk itu diperlukan aplikasi pendamping native.</p></div></div>
+          <article class="panel background-alert-panel">
+            <div class="background-alert-copy">
+              <div class="background-alert-icon">🔔</div>
+              <div>
+                <p class="eyebrow">BACKGROUND ALERTS</p>
+                <h3>Mode Alert Latar</h3>
+                <p>Aktifkan notifikasi sistem agar gift, follow, dan event pilihanmu tetap memberi bunyi notifikasi ketika kamu berpindah ke TikTok atau LiveFlow tidak sedang terbuka.</p>
+                <small class="field-help" id="background-alert-status">Belum aktif. Notifikasi mengikuti izin dan pengaturan suara perangkat.</small>
+              </div>
+            </div>
+            <div class="background-alert-actions">
+              <button class="button button-primary" id="background-alert-enable" type="button">Aktifkan audio latar & notifikasi</button>
+              <button class="button button-light" type="button" data-goto="settings">Atur event & perangkat</button>
+            </div>
+            <p class="field-help background-alert-limit">Mode lanjutan: LiveFlow mengaktifkan sesi audio browser dan memakai elemen audio HTML5 yang sama untuk TTS/MP3 saat tab masih diizinkan berjalan di latar. Jika sistem menangguhkan halaman, Service Worker mencoba menyerahkan event ke halaman; bila tidak ada respons, notifikasi sistem menjadi cadangan. Tab yang ditutup paksa atau browser yang dihentikan tidak dapat menjalankan audio halaman.</p>
+          </article>
+          <div class="tip-banner subtle-banner"><span>ⓘ</span><div><strong>Audio latar ala dashboard streaming</strong><p>Biarkan tab LiveFlow tetap terbuka. Browser desktop dan Android yang menjaga halaman aktif dapat memutar antrean TTS/MP3 saat kamu berpindah tab atau aplikasi. Pada iPhone, Safari/WebKit bisa menangguhkan JavaScript atau sesi audio ketika aplikasi dilatar; Web Push menjadi cadangan ketika halaman tidak bisa merespons.</p></div></div>
         </section>
 
         <!-- GOALS -->
@@ -303,13 +319,13 @@
                   </div>
                   <button class="button button-primary" id="web-push-save" type="button">Simpan pengaturan notifikasi</button>
                   <p class="field-help" id="web-push-help">iPhone/iPad: buka LiveFlow di Safari, pilih Bagikan → Tambahkan ke Layar Utama, buka ikon LiveFlow, lalu tekan Aktifkan notifikasi. Android dan desktop: gunakan browser yang mendukung Web Push dan izinkan notifikasi.</p>
-                  <p class="field-help">Saat website tidak aktif, suara yang tersedia adalah bunyi notifikasi sistem. TTS dinamis dan MP3 sendiri hanya diputar saat halaman aktif. Suara sistem mengikuti izin, Focus, volume, dan pengaturan notifikasi perangkat.</p>
+                  <p class="field-help">Saat tab masih hidup di latar, LiveFlow mencoba memutar audio browser langsung. Jika browser menangguhkan halaman, notifikasi sistem menjadi cadangan. Suara sistem mengikuti izin, Focus, volume, dan pengaturan notifikasi perangkat.</p>
                 </div>
               </div>
               <div class="web-push-device-list" id="web-push-device-list"><div class="empty-inline">Belum ada perangkat terdaftar.</div></div>
             </article>
             <article class="panel"><div class="panel-heading"><div><h3>Gunakan di HP</h3><p>Tambahkan LiveFlow ke layar utama agar terasa seperti aplikasi.</p></div><button class="button button-light" id="install-app-settings" type="button">＋ Pasang aplikasi</button></div><div class="mobile-install-copy"><p><strong>Android:</strong> buka LiveFlow di Chrome → menu ⋮ → Install app / Tambahkan ke layar utama.</p><p><strong>iPhone:</strong> buka LiveFlow di Safari → tombol Bagikan → Add to Home Screen / Tambahkan ke Layar Utama.</p><p class="field-help">PWA membantu akses dan menyimpan tampilan aplikasi. Untuk notifikasi latar, aktifkan Web Push di atas. Di iPhone, LiveFlow harus ditambahkan ke Layar Utama terlebih dahulu.</p></div></article>
-            <article class="panel"><div class="panel-heading"><div><h3>Tentang LiveFlow Studio</h3><p>Platform online untuk membantu interaksi TikTok LIVE.</p></div></div><div class="about-list"><div><span>Versi aplikasi</span><strong>2.2.1</strong></div><div><span>Penyimpanan</span><strong>Netlify Database</strong></div><div><span>Koneksi TikTok</span><strong>Konektor komunitas tidak resmi</strong></div><div><span>Hosting & database</span><strong>Kuota Netlify berlaku</strong></div></div></article>
+            <article class="panel"><div class="panel-heading"><div><h3>Tentang LiveFlow Studio</h3><p>Platform online untuk membantu interaksi TikTok LIVE.</p></div></div><div class="about-list"><div><span>Versi aplikasi</span><strong>2.2.7</strong></div><div><span>Penyimpanan</span><strong>Netlify Database</strong></div><div><span>Koneksi TikTok</span><strong>Konektor komunitas tidak resmi</strong></div><div><span>Hosting & database</span><strong>Kuota Netlify berlaku</strong></div></div></article>
           </div>
         </section>
       </div>

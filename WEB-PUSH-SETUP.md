@@ -1,4 +1,4 @@
-# Setup Web Push LiveFlow v2.2.3
+# Setup Web Push LiveFlow v2.2.7
 
 ## Environment variables Netlify
 
@@ -30,3 +30,7 @@ A push notification is displayed by the operating system; the OS chooses the not
 - No prompt on iPhone: install the website to Home Screen first and open that icon.
 - Notification arrives silently: check device notification sound, Focus/Do Not Disturb, and macOS notification settings.
 - Test returns no devices: enable notifications separately on each browser/device.
+
+
+### Using Background Alert Mode
+After VAPID is configured and the site is deployed, open the **Suara & TTS** page and press **Aktifkan audio latar & notifikasi**. Then go to **Pengaturan → Notifikasi latar lintas perangkat** to choose which event types create system notifications. LiveFlow v2.2.7 first tries to relay a pushed event to an open dashboard tab. If that page is still running and has been unlocked, it can play its TTS/MP3 queue. If the page does not acknowledge the event (for example, the browser has suspended the page), the Service Worker shows a normal operating-system notification. The operating system controls notification sound, volume, Focus/Do Not Disturb, and delivery. A Service Worker cannot synthesize arbitrary TTS or play the user's uploaded MP3 on its own.

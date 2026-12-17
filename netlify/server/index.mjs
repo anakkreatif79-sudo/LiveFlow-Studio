@@ -76,9 +76,11 @@ async function sendWebPushForEvent(userId, workspace, event) {
   const { rows } = await pool.query('SELECT id, endpoint, p256dh, auth FROM web_push_subscriptions WHERE user_id=$1', [userId]);
   if (!rows.length) return;
   const { title, body } = webPushNotificationForEvent(event);
+  const defaultTtsText = defaultSpeechForEvent(event, settings);
   const payload = JSON.stringify({
     title, body: String(body).slice(0, 220),
     url: '/#dashboard', eventType: event.type, eventId: event.id || randomUUID(),
+    speak: Boolean(defaultTtsText), ttsText: String(defaultTtsText || body).slice(0, 320),
     icon: '/icons/icon-192.png', badge: '/icons/icon-192.png'
   });
   const outcomes = await Promise.allSettled(rows.map(async row => {
@@ -266,7 +268,7 @@ function addEvent(userId, event) {
 async function emitAlert(userId, workspace, payload) {
   const soundUrl = payload.soundUrl ? (/(?:[?&])key=/.test(payload.soundUrl) ? payload.soundUrl : `${payload.soundUrl}${payload.soundUrl.includes('?') ? '&' : '?'}key=${encodeURIComponent(workspace.overlayKey)}`) : '';
   const message = {
-    id: randomUUID(), title: payload.title, message: payload.message, kind: payload.kind || 'info', soundUrl,
+    id: randomUUID(), eventId: String(payload.eventId || ''), title: payload.title, message: payload.message, kind: payload.kind || 'info', soundUrl,
     duration: Math.max(2, Math.min(25, numeric(payload.duration, 6))), speak: Boolean(payload.speak),
     ttsText: payload.ttsText || payload.message, settings: workspace.settings,
     audioOutput: 'dashboard'
@@ -324,7 +326,7 @@ async function runActions(userId, workspace, event, defaultTtsText = '') {
     await emitAlert(userId, workspace, {
       title: renderTemplate(effects.title || action.name, event), message, kind: event.type,
       soundUrl: effects.soundUrl || '', duration: effects.duration || workspace.settings.alertDuration,
-      speak, ttsText
+      speak, ttsText, eventId: event.id || ''
     });
     firedActions.push(action);
   }
@@ -350,7 +352,8 @@ async function handleLiveEvent(userId, type, raw) {
     addEvent(userId, { ...event, pending: true });
     return;
   }
-  addEvent(userId, event);
+  const storedEvent = addEvent(userId, event);
+  event.id = storedEvent.id;
   if (event.type === 'viewer') setConnectionState(userId, { viewerCount: event.count });
   if (event.type === 'like') workspace.counters.likes += event.count;
   if (event.type === 'gift') workspace.counters.coins += event.coins;
@@ -366,7 +369,7 @@ async function handleLiveEvent(userId, type, raw) {
     const previous = session.lastGoalValues[key] || 0;
     const target = Math.max(1, numeric(goal.target, 1));
     if (current >= target && previous < target) {
-      await emitAlert(userId, workspace, { title: 'Target tercapai!', message: `${goal.label || key} berhasil mencapai ${current.toLocaleString('id-ID')}`, kind: 'goal', duration: 7 });
+      await emitAlert(userId, workspace, { title: 'Target tercapai!', message: `${goal.label || key} berhasil mencapai ${current.toLocaleString('id-ID')}`, kind: 'goal', duration: 7, eventId: event.id || '' });
     }
     session.lastGoalValues[key] = current;
   }
@@ -381,6 +384,7 @@ async function handleLiveEvent(userId, type, raw) {
     const alert = defaultEventAlert(event);
     alert.speak = Boolean(defaultTtsText);
     alert.ttsText = defaultTtsText;
+    alert.eventId = event.id || '';
     await emitAlert(userId, workspace, alert);
   }
   sendWebPushForEvent(userId, workspace, event).catch(error => console.warn('Web Push event failed:', error.message));
@@ -672,7 +676,7 @@ app.post('/api/web-push/test', async (req, res, next) => {
     if (!config.configured) return res.status(503).json({ ok: false, error: 'VAPID Web Push belum dikonfigurasi di Netlify.' });
     const { rows } = await pool.query('SELECT id, endpoint, p256dh, auth FROM web_push_subscriptions WHERE user_id=$1', [req.user.id]);
     if (!rows.length) return res.status(404).json({ ok: false, error: 'Belum ada perangkat yang mengaktifkan notifikasi Web Push.' });
-    const payload = JSON.stringify({ title: 'Tes notifikasi LiveFlow', body: 'Web Push berhasil diterima perangkat ini.', url: '/#settings', icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', eventType: 'test' });
+    const payload = JSON.stringify({ title: 'Tes notifikasi LiveFlow', body: 'Web Push berhasil diterima perangkat ini. Periksa bunyi notifikasi perangkat.', url: '/#settings', icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', eventType: 'test', forceNotification: true });
     const outcomes = await Promise.allSettled(rows.map(async row => {
       try { await sendNotification({ endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } }, payload, { TTL: 90, urgency: 'high' }); }
       catch (error) {

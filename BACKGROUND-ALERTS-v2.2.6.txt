@@ -1,0 +1,23 @@
+HISTORICAL NOTE — superseded by v2.2.7.
+For the current background audio implementation, read BACKGROUND-AUDIO-v2.2.7.txt.
+
+LIVEFLOW STUDIO v2.2.6 — MODE ALERT LATAR
+
+Yang ditambahkan:
+- Tombol Mode Alert Latar di halaman Suara & TTS.
+- Satu alur cepat untuk mendaftarkan perangkat ke Web Push dan mengaktifkan alert latar pada akun.
+- Jika belum ada event yang dipilih, pengaturan awal mengaktifkan Gift dan Follow. Event lain tetap bisa dipilih di Pengaturan.
+- Notifikasi sistem sekarang tetap ditampilkan ketika halaman Overlay terbuka di latar, selama dashboard tidak terlihat.
+- Tombol Tes Web Push dapat menampilkan notifikasi tes walaupun dashboard sedang terbuka.
+- Cache PWA dan versi aset diperbarui agar perangkat mengambil file v2.2.6.
+
+Batas penting:
+- Mode Alert Latar memakai bunyi notifikasi bawaan sistem Android/iPhone/desktop.
+- Browser tidak dapat menjalankan SpeechSynthesis TTS atau MP3 unggahan secara andal setelah tab/PWA ditangguhkan atau browser ditutup.
+- Untuk TTS/MP3 khusus yang tetap berjalan saat pindah aplikasi, dibutuhkan aplikasi pendamping native.
+- Web Push perlu konfigurasi VAPID pada environment Netlify dan izin notifikasi perangkat.
+- iPhone/iPad: buka LiveFlow melalui Safari, pilih Bagikan > Tambahkan ke Layar Utama, buka ikon Home Screen, lalu aktifkan Mode Alert Latar.
+
+Validasi:
+- Jalankan npm run build pada Node.js 24.
+- Uji notifikasi saat dashboard terlihat, saat pindah aplikasi, dan setelah browser ditutup pada perangkat fisik.

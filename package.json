@@ -1,9 +1,9 @@
 {
   "name": "liveflow-studio-universal-pwa",
-  "version": "2.2.5",
+  "version": "2.2.7",
   "private": true,
   "type": "module",
-  "description": "LiveFlow Studio universal PWA with cross-platform Web Push notifications; fixed web-push 4 ESM imports and improved iOS Safari TTS reliability.",
+  "description": "LiveFlow Studio universal PWA with cross-platform Web Push notifications; fixed web-push 4 ESM imports and background-tab audio routing, Media Session integration, bounded TTS queue, and acknowledged Web Push fallback.",
   "engines": {
     "node": ">=24.0.0"
   },

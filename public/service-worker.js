@@ -1,8 +1,8 @@
-const CACHE_NAME = 'liveflow-shell-v2.2.4';
+const CACHE_NAME = 'liveflow-shell-v2.2.7';
 const SHELL_FILES = [
-  '/', '/index.html', '/styles.css?v=2.2.1', '/app.js?v=2.2.1',
+  '/', '/index.html', '/styles.css?v=2.2.7', '/app.js?v=2.2.7',
   '/runtime-config.js', '/manifest.webmanifest', '/favicon.svg',
-  '/vendor/NoSleep.min.js', '/icons/icon-192.png', '/icons/icon-512.png'
+  '/vendor/NoSleep.min.js', '/icons/icon-192.png', '/icons/icon-512.png', '/assets/liveflow-alert-tone.wav'
 ];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME)
@@ -18,6 +18,28 @@ self.addEventListener('message', event => {
   if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
+async function relayBackgroundAlertToClient(client, payload) {
+  return new Promise(resolve => {
+    let channel;
+    try { channel = new MessageChannel(); } catch { resolve(false); return; }
+    let settled = false;
+    const finish = handled => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      try { channel.port1.close(); } catch {}
+      resolve(Boolean(handled));
+    };
+    const timer = setTimeout(() => finish(false), 1350);
+    channel.port1.onmessage = message => finish(message.data?.handled === true);
+    try {
+      client.postMessage({ type: 'LIVEFLOW_BACKGROUND_ALERT', payload }, [channel.port2]);
+    } catch {
+      finish(false);
+    }
+  });
+}
+
 self.addEventListener('push', event => {
   let payload = {};
   try { payload = event.data ? event.data.json() : {}; } catch { payload = { title: 'LiveFlow LIVE', body: event.data?.text?.() || 'Ada aktivitas LIVE baru.' }; }
@@ -29,15 +51,27 @@ self.addEventListener('push', event => {
     tag: payload.eventType === 'comment' ? 'liveflow-comments' : `liveflow-${payload.eventType || 'event'}-${payload.eventId || Date.now()}`,
     renotify: payload.eventType !== 'comment',
     silent: false,
+    vibrate: payload.eventType === 'gift' ? [180, 90, 180] : [120, 70, 120],
+    timestamp: Date.now(),
     data: { url: payload.url || '/#dashboard', eventType: payload.eventType || 'event' }
   };
   event.waitUntil((async () => {
-    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    const visibleLiveFlow = windows.some(client => client.visibilityState === 'visible' && new URL(client.url).origin === self.location.origin);
-    if (visibleLiveFlow) return; // foreground dashboard handles TTS/MP3; avoid duplicate OS sound.
+    // First try the still-open dashboard. If its JavaScript/media pipeline can
+    // handle the event, it plays TTS/MP3 and acknowledges; otherwise OS Push is
+    // the fallback. This avoids the old hidden-tab audio drop and duplicate alert.
+    if (payload.forceNotification !== true) {
+      const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (const client of windows) {
+        const clientUrl = new URL(client.url);
+        if (clientUrl.origin !== self.location.origin || clientUrl.pathname.startsWith('/overlay')) continue;
+        const handled = await relayBackgroundAlertToClient(client, payload);
+        if (handled) return;
+      }
+    }
     await self.registration.showNotification(title, options);
   })());
 });
+
 self.addEventListener('notificationclick', event => {
   event.notification.close();
   const target = new URL(event.notification.data?.url || '/#dashboard', self.location.origin).href;
