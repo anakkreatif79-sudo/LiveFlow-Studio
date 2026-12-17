@@ -1,13 +1,11 @@
-LIVEFLOW STUDIO v2.2.3 — DEPLOY CEPAT
+LIVEFLOW STUDIO v2.2.4 — DEPLOY CEPAT
 
-Perbaikan utama: web-push 4.0.0 adalah ESM-only. Server dan generator sekarang menggunakan named exports.
+1. Extract this ZIP.
+2. Upload the CONTENTS of the extracted folder directly to the root of the GitHub repository connected to Netlify. Replace the old files and commit.
+3. Keep Netlify Base directory empty when package.json and netlify.toml are in the repository root.
+4. Keep Build command `npm run build`, Publish directory `public`, and Node `24` (netlify.toml also defines these).
+5. Keep these existing Netlify Environment Variables; do not regenerate them: LIVEFLOW_JWT_SECRET, WEB_PUSH_VAPID_PUBLIC_KEY, WEB_PUSH_VAPID_PRIVATE_KEY, WEB_PUSH_SUBJECT.
+6. Netlify should deploy automatically after the GitHub commit. Check that Build succeeds and Deploy summary reports Server deployed.
+7. On iPhone Safari, open the dashboard, tap Aktifkan suara browser once, then test Tes Suara. Verify real LIVE comments only after the test works repeatedly.
 
-1. Ekstrak ZIP ini.
-2. Upload seluruh ISI ZIP langsung ke root repository GitHub yang terhubung ke Netlify; timpa file lama.
-3. Commit changes.
-4. Netlify: Base directory kosong, Build command `npm run build`, Publish directory `public`, Node `24`.
-5. Pertahankan Environment Variables yang sudah ada: LIVEFLOW_JWT_SECRET, WEB_PUSH_VAPID_PUBLIC_KEY, WEB_PUSH_VAPID_PRIVATE_KEY, WEB_PUSH_SUBJECT. Tidak perlu membuat ulang VAPID keys.
-6. Tunggu deploy selesai. Deploy summary harus menunjukkan Server deployed.
-7. Setelah Published, tes Settings → Notifikasi latar lintas perangkat → Kirim notifikasi tes.
-
-Jangan commit atau membagikan WEB_PUSH_VAPID_PRIVATE_KEY.
+Do not commit or share WEB_PUSH_VAPID_PRIVATE_KEY.

@@ -1,9 +1,10 @@
-LIVEFLOW STUDIO v2.2.3 — WEB-PUSH ESM FIX
+LIVEFLOW STUDIO v2.2.4 — iOS SAFARI TTS RELIABILITY FIX
 
-- Fixed Netlify Server startup error: web-push 4.0.0 has no default export.
-- Server imports named exports setVapidDetails and sendNotification.
-- VAPID generator imports named export generateVAPIDKeys.
-- GitHub Actions key-generation workflow now executes ESM with node --input-type=module.
-- Project check includes a regression guard for the ESM import style.
-- Service worker cache version and visible app version bumped to 2.2.3.
-- Existing VAPID keys and LIVEFLOW_JWT_SECRET remain valid; do not regenerate them.
+- Start Test TTS and Enable Audio speech synchronously from the user tap before awaiting Web Audio unlock.
+- Resume speechSynthesis before the first asynchronous boundary in the audio-unlock flow.
+- On iPhone/iPad, prioritize TTS before Web Audio alert tones to reduce audio-session contention.
+- Resume the speech engine when the page becomes visible again.
+- Keep the shared sequential audio queue and existing TikTok, overlay, database, account, and Web Push features.
+- Existing LIVEFLOW_JWT_SECRET and VAPID keys remain valid; do not regenerate them.
+
+Important: These changes address identifiable Safari timing/routing issues in the source. They have passed static source checks, but still require testing on a real iPhone Safari device. Browser TTS cannot be guaranteed while Safari is backgrounded or the iPhone is locked; Web Push in that state provides system notification sounds, not dynamic spoken comments.

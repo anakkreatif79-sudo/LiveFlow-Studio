@@ -1,0 +1,12 @@
+LIVEFLOW STUDIO v2.2.5 — SAFARI TTS QUEUE RECOVERY
+
+Perubahan:
+- Membedakan TTS yang tidak pernah mulai dari TTS yang mulai tetapi tidak selesai.
+- Jika Safari tidak memulai ucapan dalam 8 detik, item dihentikan agar antrean tidak tertahan.
+- Batas antrean iPhone menjadi 12 item; item TTS lama dibuang lebih dulu saat terjadi lonjakan event LIVE.
+- Saat halaman Safari iPhone berada di latar, komentar baru tidak ditumpuk sebagai antrean TTS.
+- Browser lain tetap menggunakan antrean dengan batas 40 item.
+
+Catatan:
+- Ini mitigasi antrean macet, bukan jaminan TTS berjalan saat Safari di latar/layar terkunci.
+- Uji akhir tetap harus dilakukan pada iPhone fisik dengan Safari terbuka.

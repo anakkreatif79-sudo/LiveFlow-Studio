@@ -467,24 +467,36 @@ function setTtsStatus(message, tone = 'info') {
 }
 
 async function unlockBrowserAudio() {
+  // Resume speech synchronously, before the first await. Safari may lose the
+  // original tap's user-activation context if this is delayed until after
+  // AudioContext.resume() has completed.
+  const synth = window.speechSynthesis;
+  try { synth?.resume(); } catch (error) { console.warn('Speech engine resume failed:', error); }
+
   try {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextClass) {
-      setTtsStatus('Browser tidak menyediakan Web Audio. TTS masih dapat digunakan, tetapi bunyi alert membutuhkan Chrome atau Edge terbaru.', 'error');
-      return false;
+      audioUnlocked = Boolean(synth);
+      setTtsStatus(synth
+        ? 'TTS perangkat siap. Browser ini tidak menyediakan Web Audio untuk bunyi alert.'
+        : 'Browser tidak menyediakan Web Audio atau Text-to-Speech.', 'error');
+      return audioUnlocked;
     }
     if (!audioContext || audioContext.state === 'closed') audioContext = new AudioContextClass();
-    if (audioContext.state !== 'running') await audioContext.resume();
+    // Call resume() during the tap handler; only await its result afterwards.
+    const resumeResult = audioContext.state !== 'running' ? audioContext.resume() : Promise.resolve();
+    await resumeResult;
     audioUnlocked = audioContext.state === 'running';
-    if ('speechSynthesis' in window) window.speechSynthesis.resume();
-    if (!audioUnlocked) throw new Error(`AudioContext masih ${audioContext.state}. Klik tombol Aktifkan suara browser sekali lagi.`);
-    setTtsStatus('Speaker dashboard aktif. Semua MP3 dan TTS masuk satu antrean agar tidak bertabrakan.', 'success');
-    toast('Speaker browser berhasil diaktifkan.');
-    return true;
+    if (!audioUnlocked && !synth) throw new Error(`AudioContext masih ${audioContext.state}. Klik tombol Aktifkan suara browser sekali lagi.`);
+    setTtsStatus(audioUnlocked
+      ? 'Speaker dashboard aktif. MP3 dan TTS diputar melalui antrean audio.'
+      : 'TTS perangkat siap, tetapi bunyi alert Web Audio belum aktif.', audioUnlocked ? 'success' : 'info');
+    toast(audioUnlocked ? 'Speaker browser berhasil diaktifkan.' : 'Mesin TTS perangkat sudah dibangunkan.');
+    return Boolean(audioUnlocked || synth);
   } catch (error) {
     audioUnlocked = false;
-    setTtsStatus(`Speaker browser belum aktif: ${error.message || 'izin audio ditolak'}. Klik Aktifkan suara browser.`, 'error');
-    return false;
+    setTtsStatus(`Audio browser belum aktif: ${error.message || 'izin audio ditolak'}. TTS masih dapat dicoba melalui tombol Tes Suara.`, 'error');
+    return Boolean(synth);
   }
 }
 
@@ -644,6 +656,45 @@ function speak(text, settings = state.settings) {
   enqueueAudioItems([{ kind: 'speech', text: String(text), settings }]);
 }
 
+// Use this only from an actual user tap (Enable audio / Test speech). It starts
+// speechSynthesis.speak() before yielding to any Promise, which is important
+// for Safari's user-activation rules. It still respects the shared audio queue.
+function speakFromUserGesture(text, settings = state.settings) {
+  const synth = window.speechSynthesis;
+  if (!text || !synth || typeof window.SpeechSynthesisUtterance !== 'function') {
+    setTtsStatus('Text-to-Speech tidak tersedia di browser ini.', 'error');
+    return false;
+  }
+  try { synth.resume(); } catch (error) { console.warn('Speech engine resume failed:', error); }
+  const item = { text: String(text), settings };
+  if (audioQueueRunning) {
+    audioQueue.unshift({ kind: 'speech', ...item });
+    updateAudioQueueStatus();
+    return true;
+  }
+  audioQueueRunning = true;
+  updateAudioQueueStatus();
+  // Calling playSpeechNow now executes synth.speak synchronously in this tap.
+  void playSpeechNow(item)
+    .catch(error => {
+      console.warn('Direct user-gesture TTS failed:', error);
+      setTtsStatus(error.message || 'Safari gagal memulai suara. Sentuh Tes Suara sekali lagi.', 'error');
+    })
+    .finally(() => {
+      setTimeout(() => {
+        audioQueueRunning = false;
+        updateAudioQueueStatus();
+        void drainAudioQueue();
+      }, 140);
+    });
+  return true;
+}
+
+function isIOSBrowser() {
+  return /iPhone|iPad|iPod/i.test(navigator.userAgent)
+    || (navigator.platform === 'MacIntel' && Number(navigator.maxTouchPoints || 0) > 1);
+}
+
 function handleDashboardSpeak(payload) {
   if (!payload || payload.settings?.ttsEnabled === false) return;
   speak(payload.text, payload.settings || state.settings);
@@ -658,9 +709,11 @@ function handleDashboardAlert(payload) {
   const shouldSpeak = Boolean(payload.speak && payload.ttsText && settings.ttsEnabled !== false);
   const soundItem = shouldPlaySound ? { kind: 'sound', url: payload.soundUrl || '', settings } : null;
   const speechItem = shouldSpeak ? { kind: 'speech', text: String(payload.ttsText), settings } : null;
-  const sequence = settings.audioPriority === 'speech-first'
-    ? [speechItem, soundItem]
-    : [soundItem, speechItem];
+  // On iPhone/iPad play TTS before Web Audio tones. Starting a Web Audio
+  // alert first can interrupt or delay the system speech engine on some Safari
+  // versions. Other browsers keep the user's selected priority.
+  const speechFirst = settings.audioPriority === 'speech-first' || (isIOSBrowser() && Boolean(speechItem));
+  const sequence = speechFirst ? [speechItem, soundItem] : [soundItem, speechItem];
   enqueueAudioItems(sequence);
 }
 
@@ -896,8 +949,17 @@ function initListeners() {
   });
   $('#save-voice').addEventListener('click', saveVoiceSettings);
   $('#voice-language-filter')?.addEventListener('change', renderVoiceOptions);
-  $('#enable-audio').addEventListener('click', async () => { const ok = await unlockBrowserAudio(); if (ok) { enqueueAudioItems([{ kind: 'sound', settings: state.settings }, { kind: 'speech', text: 'Speaker LiveFlow sudah aktif. Notifikasi akan berbunyi langsung dari dashboard ini.', settings: state.settings }]); } });
-  $('#test-tts').addEventListener('click', async () => { const ok = await unlockBrowserAudio(); if (ok) speak($('#tts-test-text')?.value || 'Halo! Ini adalah tes suara LiveFlow Studio.'); });
+  $('#enable-audio').addEventListener('click', () => {
+    // Start the spoken confirmation directly in the tap handler; don't wait
+    // for AudioContext.resume() before calling speechSynthesis.speak().
+    speakFromUserGesture('Speaker LiveFlow sudah aktif. Notifikasi akan berbunyi langsung dari dashboard ini.', state.settings);
+    void unlockBrowserAudio();
+  });
+  $('#test-tts').addEventListener('click', () => {
+    const text = $('#tts-test-text')?.value || 'Halo! Ini adalah tes suara LiveFlow Studio.';
+    speakFromUserGesture(text, state.settings);
+    void unlockBrowserAudio();
+  });
   $('#speech-rate').addEventListener('input', event => $('#rate-value').textContent = `${Number(event.target.value).toFixed(1)}×`);
   $('#speech-volume').addEventListener('input', event => $('#volume-value').textContent = `${Math.round(Number(event.target.value) * 100)}%`);
   $('#sound-upload').addEventListener('change', async event => {
@@ -1139,6 +1201,10 @@ async function boot() {
   window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); installPromptEvent = event; pwaInstallAvailable = true; });
   document.addEventListener('visibilitychange', async () => {
     socket?.emit('client:visibility', { visible: document.visibilityState === 'visible' });
+    if (document.visibilityState === 'visible') {
+      // Safari may suspend the speech synthesizer when the tab is backgrounded.
+      try { window.speechSynthesis?.resume(); } catch (error) { console.warn('Speech engine resume failed:', error); }
+    }
     if (document.visibilityState === 'visible' && keepAwakeRequested) {
       // Screen locks are released when the document is hidden; reacquire only after it returns.
       try {

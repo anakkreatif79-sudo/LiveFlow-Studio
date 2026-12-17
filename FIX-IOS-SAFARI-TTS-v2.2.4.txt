@@ -1,0 +1,25 @@
+LIVEFLOW STUDIO v2.2.4 — PERBAIKAN SUARA SAFARI IPHONE
+
+Apa yang diperbaiki
+- Tombol Tes Suara memulai speechSynthesis.speak() langsung saat disentuh, bukan menunggu AudioContext.resume() selesai.
+- Mesin speechSynthesis di-resume sebelum proses asynchronous.
+- Pada iPhone/iPad, TTS didahulukan sebelum bunyi alert Web Audio.
+- Mesin TTS diminta resume lagi ketika tab kembali terlihat.
+
+Cara memperbarui
+1. Ekstrak ZIP v2.2.4.
+2. Buka root repository GitHub yang terhubung ke Netlify.
+3. Add file → Upload files.
+4. Upload semua ISI folder hasil ekstrak, bukan folder pembungkus dan bukan ZIP. Timpa file lama.
+5. Commit changes.
+6. Tunggu deployment Netlify otomatis. Jangan ubah Base directory atau environment variables yang sudah ada.
+
+Tes iPhone
+1. Buka LiveFlow di Safari dan pastikan tab tetap di depan.
+2. Buka Suara & TTS.
+3. Sentuh Aktifkan suara browser satu kali.
+4. Sentuh Tes Suara beberapa kali, beri jeda sampai ucapan selesai di antara tes.
+5. Jika semua tes berbunyi, hubungkan TikTok LIVE dan tes komentar.
+
+Catatan
+Paket ini memperbaiki urutan pemanggilan audio yang terlihat di kode v2.2.3. Pengujian speaker iPhone fisik belum dilakukan. Safari dapat menangguhkan halaman dan audio saat aplikasi berpindah ke latar atau iPhone terkunci. Dalam keadaan tersebut Web Push hanya membunyikan notifikasi sistem, bukan TTS dinamis.

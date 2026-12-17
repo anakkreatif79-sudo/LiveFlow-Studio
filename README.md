@@ -1,4 +1,4 @@
-# LiveFlow Studio v2.2.3 — Universal Web Push
+# LiveFlow Studio v2.2.4 — Universal Web Push + iOS Safari TTS reliability
 
 LiveFlow is a single responsive PWA for Android, iPhone/iPad Home Screen web apps (iOS/iPadOS 16.4+), and desktop browsers.
 

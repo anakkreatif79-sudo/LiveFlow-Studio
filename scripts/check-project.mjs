@@ -30,6 +30,8 @@ if (!server.includes('function defaultEventAlert(event)')) throw new Error('Buil
 if (!server.includes('return firedActions;')) throw new Error('Action cooldown fallback for built-in alerts is missing.');
 if (!appJs.includes("socket.on('live:speak', payload =>")) throw new Error('Dashboard speech event handler is missing.');
 if (!appJs.includes('function enqueueAudioItems(items)') || !appJs.includes('audioPriority')) throw new Error('Sequential audio queue and priority controls are missing.');
+if (!appJs.includes('function speakFromUserGesture(text, settings = state.settings)')) throw new Error('Direct user-gesture speech start is missing.');
+if (!appJs.includes("const speechFirst = settings.audioPriority === 'speech-first' || (isIOSBrowser() && Boolean(speechItem))")) throw new Error('iOS speech-first audio routing is missing.');
 if (!appJs.includes('function enableKeepAwake()') || !appJs.includes('new window.NoSleep()')) throw new Error('NoSleep screen-awake control is missing.');
 if (!appJs.includes('function attachLivePlayer(url)') || !appJs.includes('window.Hls.isSupported()')) throw new Error('Direct LIVE HLS player is missing.');
 if (!appJs.includes("navigate('dashboard')")) throw new Error('Dashboard Ringkasan default navigation is missing.');
@@ -59,4 +61,4 @@ if (!vapidWorkflow.includes('node --input-type=module') || !vapidWorkflow.includ
 if (server.includes("import webpush from 'web-push'")) throw new Error('Invalid web-push default import remains.');
 const worker = await fs.readFile(path.join(root, 'public/service-worker.js'), 'utf8');
 if (!worker.includes("addEventListener('push'") || !worker.includes('showNotification')) throw new Error('Service Worker push notification handler is missing.');
-console.log('LiveFlow Studio v2.2.3 universal Web Push ESM project checks passed.');
+console.log('LiveFlow Studio v2.2.4 universal Web Push + iOS Safari TTS project checks passed.');
