@@ -9,6 +9,8 @@ let audioContext = null;
 let audioUnlocked = false;
 const speechQueue = [];
 let speechBusy = false;
+let availableVoices = [];
+let installPromptEvent = null;
 const state = {
   profile: { username: '' }, settings: {}, goals: {}, actions: [], counters: {},
   connection: { connected: false, connecting: false, username: '', error: '' },
@@ -19,14 +21,44 @@ const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const fmt = value => Number(value || 0).toLocaleString('id-ID');
 
+// Migrate old tab-only sessions to persistent device storage where possible.
+function readToken() {
+  try {
+    const saved = localStorage.getItem(TOKEN_KEY);
+    if (saved) return saved;
+    const legacy = sessionStorage.getItem(TOKEN_KEY);
+    const temporary = sessionStorage.getItem('liveflow_temporary_session') === '1';
+    if (legacy && !temporary) { localStorage.setItem(TOKEN_KEY, legacy); sessionStorage.removeItem(TOKEN_KEY); return legacy; }
+    if (legacy) return legacy;
+  } catch { /* private browsing may restrict persistent storage */ }
+  try { return sessionStorage.getItem(TOKEN_KEY) || ''; } catch { return ''; }
+}
+function storeAuth(token, username, remember = true) {
+  try {
+    localStorage.removeItem(TOKEN_KEY); localStorage.removeItem('liveflow_username');
+    sessionStorage.removeItem(TOKEN_KEY); sessionStorage.removeItem('liveflow_username');
+    const storage = remember ? localStorage : sessionStorage;
+    storage.setItem(TOKEN_KEY, token);
+    storage.setItem('liveflow_username', username || '');
+    if (!remember) sessionStorage.setItem('liveflow_temporary_session', '1');
+  } catch {
+    try { sessionStorage.setItem(TOKEN_KEY, token); sessionStorage.setItem('liveflow_username', username || ''); }
+    catch { throw new Error('Browser tidak mengizinkan penyimpanan sesi. Periksa pengaturan privasi browser.'); }
+  }
+}
+function clearAuth() {
+  try { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem('liveflow_username'); } catch { /* storage may be blocked */ }
+  try { sessionStorage.removeItem(TOKEN_KEY); sessionStorage.removeItem('liveflow_username'); sessionStorage.removeItem('liveflow_temporary_session'); } catch { /* storage may be blocked */ }
+}
+
 async function api(url, options = {}) {
-  const token = sessionStorage.getItem(TOKEN_KEY) || '';
+  const token = readToken();
   const response = await fetch(apiUrl(url), {
     ...options,
     headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(options.headers || {}) }
   });
   const data = await response.json().catch(() => ({}));
-  if (response.status === 401) { showLoginGate(); throw new Error(data.error || 'Sesi berakhir. Silakan masuk kembali.'); }
+  if (response.status === 401) { clearAuth(); showLoginGate(); throw new Error(data.error || 'Sesi berakhir. Silakan masuk kembali.'); }
   if (!response.ok || data.ok === false) throw new Error(data.error || `Permintaan gagal (${response.status})`);
   return data;
 }
@@ -152,7 +184,7 @@ function renderSoundSelects() {
   select.innerHTML = `<option value="">Tanpa suara</option>${options}`;
   if ([...select.options].some(option => option.value === old)) select.value = old;
   $('#sound-count').textContent = `${state.sounds.length} FILE`;
-  $('#sound-library').innerHTML = state.sounds.length ? state.sounds.map(file => `<div class="sound-row"><span class="sound-file-icon">♫</span><span><strong>${esc(file.name)}</strong><small>${(file.size / 1024).toFixed(0)} KB</small></span><button data-play-sound="${esc(assetUrl(file.url))}" title="Putar">▶</button><button data-delete-sound="${esc(file.name)}" title="Hapus">×</button></div>`).join('') : '<div class="empty-inline">Belum ada file suara. Unggah audio pertamamu.</div>';
+  $('#sound-library').innerHTML = state.sounds.length ? state.sounds.map(file => `<div class="sound-row"><span class="sound-file-icon">♫</span><span><strong>${esc(file.name)}</strong><small>${(file.size / 1024).toFixed(0)} KB</small></span><button data-play-sound="${esc(assetUrl(file.url))}" title="Putar">▶</button><button data-delete-sound="${esc(file.id)}" title="Hapus">×</button></div>`).join('') : '<div class="empty-inline">Belum ada file suara. Unggah audio pertamamu.</div>';
 }
 
 async function loadSounds() {
@@ -206,6 +238,7 @@ function showActionBuilder(action = null) {
     form.elements.duration.value = action.effects?.duration || 6;
     form.elements.cooldown.value = action.cooldown || 0;
     form.elements.speak.checked = Boolean(action.effects?.speak);
+    form.elements.ttsText.value = action.effects?.ttsText || '';
     form.elements.soundUrl.value = action.effects?.soundUrl || '';
   } else {
     form.elements.name.value = '';
@@ -214,6 +247,7 @@ function showActionBuilder(action = null) {
     form.elements.keyword.value = '';
     form.elements.title.value = 'Gift diterima!';
     form.elements.message.value = '{user} mengirim {gift} ×{count}';
+    form.elements.ttsText.value = '{user}, terima kasih sudah berinteraksi!';
   }
   updateTriggerFields();
   $('#action-builder').classList.remove('hidden');
@@ -374,21 +408,46 @@ async function handleDashboardAlert(payload) {
   }
 }
 
+function voiceLanguageLabel(locale) {
+  const code = String(locale || '').split(/[-_]/)[0].toLowerCase();
+  const names = { id: 'Bahasa Indonesia', jv: 'Bahasa Jawa', su: 'Bahasa Sunda', en: 'Bahasa Inggris', ms: 'Bahasa Melayu', ja: 'Bahasa Jepang', ko: 'Bahasa Korea', zh: 'Bahasa Mandarin', th: 'Bahasa Thailand', vi: 'Bahasa Vietnam', es: 'Bahasa Spanyol', fr: 'Bahasa Prancis', de: 'Bahasa Jerman', pt: 'Bahasa Portugis', ar: 'Bahasa Arab', hi: 'Bahasa Hindi', it: 'Bahasa Italia', nl: 'Bahasa Belanda', ru: 'Bahasa Rusia' };
+  return names[code] || String(locale || 'Bahasa tidak diketahui');
+}
+function renderVoiceOptions() {
+  const select = $('#voice-select');
+  const languageFilter = $('#voice-language-filter');
+  if (!select || !languageFilter) return;
+  const previousVoice = select.value || state.settings.voiceName || '';
+  const previousLanguage = languageFilter.value || '';
+  const languages = [...new Set(availableVoices.map(voice => voice.lang || 'und'))].sort((a, b) => a.localeCompare(b));
+  languageFilter.innerHTML = '<option value="">Semua bahasa yang tersedia</option>' + languages.map(lang => `<option value="${esc(lang)}">${esc(voiceLanguageLabel(lang))} · ${esc(lang)}</option>`).join('');
+  if (languages.includes(previousLanguage)) languageFilter.value = previousLanguage;
+  const filter = languageFilter.value;
+  const filtered = filter ? availableVoices.filter(voice => (voice.lang || 'und') === filter) : availableVoices;
+  select.innerHTML = '<option value="">Suara default perangkat</option>' + filtered.map(voice => `<option value="${esc(voice.name)}">${esc(voice.name)} · ${esc(voice.lang || 'und')}</option>`).join('');
+  if (filtered.some(voice => voice.name === previousVoice)) select.value = previousVoice;
+  else if (!filter && availableVoices.some(voice => voice.name === previousVoice)) select.value = previousVoice;
+  const hasJavanese = availableVoices.some(voice => /^jv([_-]|$)/i.test(voice.lang || ''));
+  const help = $('#voice-language-help');
+  if (help) help.textContent = hasJavanese
+    ? 'Suara Jawa tersedia di perangkat ini. Pilih Bahasa Jawa untuk menyaring suaranya.'
+    : 'Bahasa Jawa belum tersedia dari browser/perangkat ini. Pasang voice pack Jawa jika tersedia; LiveFlow tidak membuat suara bahasa yang tidak disediakan perangkat.';
+  const listHelp = $('#voice-list-help');
+  if (listHelp) listHelp.textContent = availableVoices.length
+    ? `${availableVoices.length} suara terdeteksi di perangkat ini. Setiap perangkat bisa menampilkan daftar suara berbeda.`
+    : 'Browser belum menyediakan daftar suara. Periksa text-to-speech di pengaturan sistem perangkat.';
+}
 function loadVoices() {
   const synth = window.speechSynthesis;
   if (!synth) {
     setTtsStatus('Browser ini tidak mendukung Text-to-Speech.', 'error');
     return;
   }
-  const voices = synth.getVoices();
-  const select = $('#voice-select');
-  if (!select) return;
-  const previous = select.value || state.settings.voiceName || '';
-  select.innerHTML = '<option value="">Suara default perangkat</option>' + voices.map(voice => `<option value="${esc(voice.name)}">${esc(voice.name)} · ${esc(voice.lang)}</option>`).join('');
-  if (voices.some(voice => voice.name === previous)) select.value = previous;
-  setTtsStatus(voices.length
-    ? `${voices.length} suara tersedia dari browser/perangkat ini. Klik Tes suara untuk mencoba.`
-    : 'Daftar suara belum tersedia. Tetap coba Tes suara dengan pilihan default; jika gagal, periksa suara Windows.', voices.length ? 'success' : 'info');
+  availableVoices = synth.getVoices();
+  renderVoiceOptions();
+  setTtsStatus(availableVoices.length
+    ? `${availableVoices.length} suara perangkat tersedia. Pilih bahasa dan suara untuk mencoba.`
+    : 'Daftar suara belum tersedia. Coba lagi setelah browser memuat voice pack.', availableVoices.length ? 'success' : 'info');
 }
 
 async function saveVoiceSettings() {
@@ -465,7 +524,7 @@ function initListeners() {
     const payload = {
       name: form.elements.name.value,
       trigger: { type, threshold: Number(form.elements.threshold.value), minCoins: Number(form.elements.threshold.value), keyword: form.elements.keyword.value },
-      effects: { title: form.elements.title.value, message: form.elements.message.value, duration: Number(form.elements.duration.value), soundUrl: form.elements.soundUrl.value, speak: form.elements.speak.checked }
+      effects: { title: form.elements.title.value, message: form.elements.message.value, duration: Number(form.elements.duration.value), soundUrl: form.elements.soundUrl.value, speak: form.elements.speak.checked, ttsText: form.elements.ttsText.value }
     };
     try {
       if (state.editingActionId) {
@@ -499,15 +558,16 @@ function initListeners() {
     }
   });
   $('#save-voice').addEventListener('click', saveVoiceSettings);
+  $('#voice-language-filter')?.addEventListener('change', renderVoiceOptions);
   $('#enable-audio').addEventListener('click', async () => { const ok = await unlockBrowserAudio(); if (ok) { await playDashboardTone(); speak('Speaker LiveFlow sudah aktif. Notifikasi akan berbunyi langsung dari dashboard ini.'); } });
-  $('#test-tts').addEventListener('click', async () => { await unlockBrowserAudio(); speak('Halo! Ini adalah tes suara LiveFlow Studio.'); });
+  $('#test-tts').addEventListener('click', async () => { const ok = await unlockBrowserAudio(); if (ok) speak($('#tts-test-text')?.value || 'Halo! Ini adalah tes suara LiveFlow Studio.'); });
   $('#speech-rate').addEventListener('input', event => $('#rate-value').textContent = `${Number(event.target.value).toFixed(1)}×`);
   $('#speech-volume').addEventListener('input', event => $('#volume-value').textContent = `${Math.round(Number(event.target.value) * 100)}%`);
   $('#sound-upload').addEventListener('change', async event => {
     const file = event.target.files?.[0]; if (!file) return;
     const form = new FormData(); form.append('sound', file);
     try {
-      const token = sessionStorage.getItem(TOKEN_KEY) || '';
+      const token = readToken();
       const response = await fetch(apiUrl('/api/upload'), { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form }); const result = await response.json();
       if (!response.ok || !result.ok) throw new Error(result.error || 'Upload gagal.');
       await loadSounds(); toast('File suara berhasil diunggah.');
@@ -577,8 +637,7 @@ async function authenticate(username, password, mode = 'login') {
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok || !data.token) throw new Error(data.error || 'Autentikasi gagal.');
-  sessionStorage.setItem(TOKEN_KEY, data.token);
-  sessionStorage.setItem('liveflow_username', data.user?.username || username);
+  storeAuth(data.token, data.user?.username || username, $('#remember-me')?.checked !== false);
 }
 
 function setAuthMode(mode) {
@@ -598,7 +657,7 @@ function startSocket() {
   const script = document.createElement('script');
   script.src = apiUrl('/socket.io/socket.io.js');
   script.onload = () => {
-    socket = io(API_ORIGIN, { autoConnect: false, transports: ['websocket', 'polling'], reconnection: true, reconnectionAttempts: Infinity, reconnectionDelay: 1000, reconnectionDelayMax: 10000, auth: { token: sessionStorage.getItem(TOKEN_KEY) || '' } });
+    socket = io(API_ORIGIN, { autoConnect: false, transports: ['websocket', 'polling'], reconnection: true, reconnectionAttempts: Infinity, reconnectionDelay: 1000, reconnectionDelayMax: 10000, auth: { token: readToken() } });
     socket.on('state:update', payload => applyState(payload));
     socket.on('connection:update', connection => { state.connection = connection; renderConnection(); });
     socket.on('live:event', event => { state.events.unshift(event); if (state.events.length > 150) state.events.length = 150; renderEvents(); });
@@ -606,7 +665,7 @@ function startSocket() {
     socket.on('live:alert', handleDashboardAlert);
     socket.on('connect_error', error => {
       if (/unauthorized|akses ditolak/i.test(error.message || '')) {
-        sessionStorage.removeItem(TOKEN_KEY);
+        clearAuth();
         showLoginGate('Sesi login tidak valid. Masuk kembali.');
       }
     });
@@ -639,6 +698,8 @@ async function enterWorkspace() {
 
 async function boot() {
   initNavigation(); initListeners();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/service-worker.js').catch(error => console.warn('Service worker registration failed:', error));
+  window.addEventListener('beforeinstallprompt', event => { installPromptEvent = event; });
   $('#today-label').textContent = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).toUpperCase();
   $('#auth-switch').addEventListener('click', () => setAuthMode(authMode === 'login' ? 'register' : 'login'));
   $('#login-form').addEventListener('submit', async event => {
@@ -655,15 +716,14 @@ async function boot() {
   $('#logout-button')?.addEventListener('click', () => {
     if (!confirm('Keluar dari akun LiveFlow di perangkat ini?')) return;
     if (socket) { socket.disconnect(); socket = null; }
-    sessionStorage.removeItem(TOKEN_KEY);
-    sessionStorage.removeItem('liveflow_username');
+    clearAuth();
     appStarted = false;
     showLoginGate();
     setAuthMode('login');
     toast('Kamu sudah keluar.');
   });
   setAuthMode('login');
-  const token = sessionStorage.getItem(TOKEN_KEY);
+  const token = readToken();
   if (!token) showLoginGate();
   else await enterWorkspace();
 }

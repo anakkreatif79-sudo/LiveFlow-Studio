@@ -1,0 +1,17 @@
+LIVEFLOW STUDIO v2.0.5
+
+Pembaruan:
+- Dashboard lebih nyaman di HP dan tablet.
+- Bisa dipasang ke Home Screen sebagai PWA.
+- Login bisa diingat di perangkat ini (JWT 30 hari).
+- Pemilih suara dapat menyaring bahasa dari voice pack browser/perangkat yang tersedia.
+- Contoh teks TTS bisa diubah sebelum tes.
+- Aksi komentar bisa membacakan kalimat balasan khusus dengan {user} dan {comment}. Ini hanya suara lokal, bukan mengirim balasan ke chat TikTok.
+- File MP3 tetap bisa diputar sebagai suara alert, bukan kloning suara.
+
+BATASAN PENTING:
+Website/PWA tidak dapat menjamin TTS dan koneksi LIVE tetap berjalan setelah berpindah ke TikTok, browser ditutup, atau HP dikunci. Untuk itu diperlukan aplikasi native pendamping. PWA di versi ini membantu instalasi dan akses, bukan layanan audio latar belakang.
+
+Voice cloning dari file MP3 tidak disertakan. Fitur tersebut membutuhkan model/layanan khusus dan izin pemilik suara.
+
+Deploy: unggah ISI ZIP ke folder proyek GitHub yang sama, timpa file lama, commit. Jangan ubah Base directory, LIVEFLOW_JWT_SECRET, atau database.

@@ -4,7 +4,7 @@ import path from 'node:path';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const required = [
-  'public/index.html', 'public/app.js', 'public/overlay.html', 'public/overlay.js',
+  'public/index.html', 'public/app.js', 'public/overlay.html', 'public/overlay.js', 'public/manifest.webmanifest', 'public/service-worker.js', 'public/icons/icon-192.png', 'public/icons/icon-512.png',
   'netlify/server/index.mjs', 'netlify/database/migrations/20261217000100_create_liveflow_accounts.sql',
   'netlify/database/migrations/20261217000200_enable_comment_tts_and_audio_routing.sql'
 ];
@@ -12,6 +12,9 @@ for (const file of required) {
   await fs.access(path.join(root, file));
 }
 const appJs = await fs.readFile(path.join(root, 'public/app.js'), 'utf8');
+if (!appJs.includes('function readToken()') || !appJs.includes('localStorage.getItem(TOKEN_KEY)')) throw new Error('Persistent login storage is missing.');
+if (!appJs.includes('voiceLanguageLabel') || !appJs.includes('renderVoiceOptions')) throw new Error('Device voice language picker is missing.');
+if (!appJs.includes('form.elements.ttsText.value')) throw new Error('Custom spoken reply editor is missing.');
 if (!appJs.includes('/api/auth/register')) throw new Error('Auth registration UI is missing.');
 const server = await fs.readFile(path.join(root, 'netlify/server/index.mjs'), 'utf8');
 if (!server.includes("app.listen(process.env.PORT || 3000)")) throw new Error('Netlify Server listener is missing.');
@@ -22,4 +25,4 @@ if (!appJs.includes("socket.on('live:speak', handleDashboardSpeak)")) throw new 
 if (appJs.includes("payload.audioOutput === 'overlay'")) throw new Error('Legacy overlay-only dashboard audio gate remains.');
 if (!server.includes('data?.comment ?? data?.content ?? data?.text')) throw new Error('TikTok chat content fallback is missing.');
 if (!server.includes("[WebcastEvent.SOCIAL, 'social']")) throw new Error('TikTok social event listener is missing.');
-console.log('LiveFlow Studio v2.0.4 project check passed.');
+console.log('LiveFlow Studio v2.0.5 project check passed.');

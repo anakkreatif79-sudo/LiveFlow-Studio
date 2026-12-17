@@ -23,3 +23,35 @@
 .auth-switch-line{display:flex;justify-content:center;align-items:center;gap:6px;margin:18px 0 0;font-size:12px;color:#748178}.auth-switch{border:0;background:transparent;color:#18834e;font:inherit;font-weight:800;cursor:pointer;padding:4px}.auth-switch:hover{text-decoration:underline}.login-card .field{margin-bottom:14px}.login-card .field:last-of-type{margin-bottom:18px}
 
 .tts-status{display:block;line-height:1.55;margin-top:11px;padding:9px 10px;border-radius:8px;background:#f5f8f6;color:#64746a}.tts-status[data-tone="success"]{background:#edf8f0;color:#26784c}.tts-status[data-tone="error"]{background:#fff1ef;color:#a7443b}
+
+
+/* v2.0.5: mobile-first touch, safe areas, voice controls, persistent login */
+.remember-row{display:flex;align-items:center;gap:10px;margin:2px 0 18px;color:#53645a;font-size:12px;line-height:1.45}
+.remember-row input{width:18px;height:18px;accent-color:#178650;flex:0 0 auto}
+.mobile-install-copy{display:grid;gap:10px;color:#5d6d63;font-size:12px;line-height:1.6}
+.mobile-install-copy p{margin:0}
+.voice-grid .field select,.voice-grid .field input{min-height:42px}
+#tts-test-text{width:100%}
+#voice-language-filter,#voice-select{max-width:100%}
+@media(max-width:650px){
+  html{min-height:100%;-webkit-text-size-adjust:100%}
+  body{padding-bottom:env(safe-area-inset-bottom);overscroll-behavior-y:contain}
+  .app-shell{min-height:100dvh}
+  .topbar{padding-top:env(safe-area-inset-top);height:calc(58px + env(safe-area-inset-top))}
+  .page-wrap{padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right));padding-bottom:calc(38px + env(safe-area-inset-bottom))}
+  .panel,.connect-card,.stat-card{min-width:0}
+  .button,.icon-button,.copy-button,.nav-item{min-height:42px}
+  .field input,.field select,.login-card input{font-size:16px;min-height:44px}
+  .form-actions{flex-wrap:wrap}
+  .form-actions .button{flex:1 1 100%;min-height:44px}
+  .login-card{padding:24px 20px;max-height:calc(100dvh - 28px);overflow:auto}
+  .login-card h1{font-size:24px}
+  .action-card{gap:9px;padding:12px}
+  .action-info{overflow-wrap:anywhere}
+  .action-tools{gap:5px}
+  .filter-tabs{overflow-x:auto;scrollbar-width:thin;padding-bottom:4px}
+  .filter-tab{white-space:nowrap}
+}
+@media(min-width:651px) and (max-width:900px){
+  .sidebar{width:205px}.main-area{margin-left:205px}.page-wrap{padding-left:20px;padding-right:20px}
+}

@@ -1,0 +1,62 @@
+PANDUAN FITUR BARU — LIVEFLOW STUDIO v2.0.5
+
+A. PILIH SUARA DAN BAHASA
+1. Buka menu Suara & TTS.
+2. Pastikan Text-to-Speech diaktifkan.
+3. Buka Bahasa suara untuk menyaring bahasa yang tersedia di perangkat.
+4. Pilih salah satu suara pada Pilihan suara.
+5. Ubah Contoh kalimat untuk mencoba suara.
+6. Klik Aktifkan suara browser, lalu Tes suara.
+7. Klik Simpan pengaturan.
+
+Penting: daftar suara berasal dari browser/OS. LiveFlow tidak mengunduh atau membuat suara baru. Bahasa Jawa hanya tersedia bila perangkat/browser menyediakan voice pack Jawa (jv-*). Jika tidak muncul, itu bukan bug daftar: voice pack-nya memang tidak tersedia.
+
+B. MP3 SENDIRI
+1. Di Suara & TTS, unggah MP3/WAV/OGG/M4A/AAC (maksimal 3 MB).
+2. Buka Aksi & Event, lalu edit atau buat aksi.
+3. Pilih event pemicu (misalnya Gift atau Komentar).
+4. Pilih file di kolom Suara alert.
+5. Simpan aksi.
+
+File MP3 dimainkan apa adanya sebagai bunyi alert. Mengunggah MP3 tidak otomatis mengkloning suara untuk membaca teks baru.
+
+C. BALASAN SUARA BERDASARKAN KATA KUNCI
+Contoh: penonton menulis kata "halo", LiveFlow akan mengucapkan "Halo {user}, selamat datang!".
+1. Buka Aksi & Event → Buat aksi.
+2. Pilih "Komentar masuk".
+3. Isi Kata kunci komentar, misalnya: halo.
+4. Centang "Bacakan pesan balasan dengan text-to-speech".
+5. Isi "Kalimat yang diucapkan saat pemicu cocok", misalnya:
+   Halo {user}, terima kasih sudah berkomentar: {comment}
+6. Pastikan TTS global aktif, lalu Simpan aksi.
+
+Placeholder yang tersedia: {user}, {comment}, {gift}, {count}, {coins}.
+Catatan: ini balasan SUARA dari LiveFlow, bukan mengirim pesan otomatis ke chat TikTok.
+
+D. LOGIN TETAP TERSIMPAN
+- Pada layar login, centang "Ingat saya di perangkat ini" (aktif secara default).
+- Token disimpan di browser perangkat ini dan berlaku maksimal 30 hari.
+- Kamu tidak perlu login ulang setiap kali menutup tab/browser, sampai token kedaluwarsa atau kamu logout.
+- Jangan centang ini di perangkat umum/bersama.
+- Untuk keluar, buka Pengaturan → Keluar akun.
+
+E. PASANG KE LAYAR UTAMA HP
+Android:
+1. Buka situs LiveFlow memakai Chrome.
+2. Tekan menu ⋮.
+3. Pilih Install app / Tambahkan ke layar utama.
+
+IPhone:
+1. Buka situs LiveFlow memakai Safari.
+2. Tekan tombol Share/Bagikan.
+3. Pilih Add to Home Screen / Tambahkan ke Layar Utama.
+
+PWA menyimpan app shell supaya mudah dibuka dan memberi pengalaman seperti aplikasi. Event LIVE dan API tetap memerlukan internet.
+
+F. BATASAN AUDIO SAAT PINDAH KE TIKTOK
+Website/PWA tidak menjamin TTS, MP3, atau koneksi LIVE tetap aktif ketika pengguna berpindah ke aplikasi TikTok, mengunci HP, menutup browser, atau sistem menangguhkan aplikasi. Android/iOS mengelola proses latar belakang dan dapat menghentikan halaman web.
+
+Untuk Android, diperlukan aplikasi native pendamping dengan foreground service dan notifikasi yang terlihat. Untuk iPhone, Apple membatasi background execution; aplikasi native juga harus menggunakan background mode yang diizinkan dan tidak dapat dijanjikan sebagai WebSocket/TTS yang berjalan tanpa batas. Versi web ini tidak mengklaim mendukung suara latar belakang yang selalu aktif.
+
+G. DEPLOY UPDATE
+Upload ISI ZIP ke root folder proyek GitHub yang dipakai Netlify, timpa file lama, lalu Commit changes. Pertahankan Netlify Base directory, LIVEFLOW_JWT_SECRET, database, dan file migrasi yang sudah ada. Tidak ada migrasi database baru pada v2.0.5.

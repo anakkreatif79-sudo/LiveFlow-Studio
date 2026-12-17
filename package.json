@@ -1,6 +1,6 @@
 {
   "name": "liveflow-studio-netlify-only",
-  "version": "2.0.4",
+  "version": "2.0.5",
   "private": true,
   "type": "module",
   "description": "Multi-user TikTok LIVE interaction dashboard powered only by Netlify Server and Netlify Database.",

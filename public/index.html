@@ -4,11 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7faf8">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="LiveFlow">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <title>LiveFlow Studio</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/styles.css?v=2.0.2">
+  <link rel="stylesheet" href="/styles.css?v=2.0.5">
   <script src="/runtime-config.js"></script>
-  <script defer src="/app.js?v=2.0.2"></script>
+  <script defer src="/app.js?v=2.0.5"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -32,7 +37,7 @@
           <span><strong id="side-status-text">Belum terhubung</strong><small id="side-username">Hubungkan akun LIVE</small></span>
         </div>
         <button class="nav-item" data-page="settings"><span class="nav-icon">⚙</span><span>Pengaturan</span></button>
-        <div class="sidebar-foot">LIVEFLOW STUDIO <span>v2.0.2</span></div>
+        <div class="sidebar-foot">LIVEFLOW STUDIO <span>v2.0.5</span></div>
       </div>
     </aside>
 
@@ -118,7 +123,8 @@
                 <label class="field full"><span>Pesan alert</span><input name="message" maxlength="180" value="{user} mengirim {gift} ×{count}" placeholder="{user} mengirim {gift}"></label>
                 <label class="field"><span>Suara alert</span><select name="soundUrl" id="action-sound"><option value="">Tanpa suara</option></select></label>
                 <label class="field"><span>Jeda antar pemicu (detik)</span><input name="cooldown" type="number" min="0" value="0"></label>
-                <label class="check-field full"><input name="speak" type="checkbox"><span>Bacakan pesan alert dengan text-to-speech</span></label>
+                <label class="check-field full"><input name="speak" type="checkbox"><span>Bacakan pesan balasan dengan text-to-speech</span></label>
+                <label class="field full" id="tts-reply-field"><span>Kalimat yang diucapkan saat pemicu cocok</span><input name="ttsText" maxlength="180" placeholder="Halo {user}, terima kasih sudah berkomentar!"><small class="field-help">Gunakan {user} untuk nama penonton dan {comment} untuk isi komentarnya. Ini balasan suara lokal, bukan mengirim chat kembali ke TikTok.</small></label>
               </div>
               <div class="form-actions"><button class="button button-light" type="button" id="cancel-action">Batal</button><button class="button button-primary" type="submit">Simpan aksi</button></div>
             </form>
@@ -133,7 +139,9 @@
               <div class="panel-heading"><div><h3>Text-to-Speech</h3><p>Gunakan suara bawaan browser, tanpa API berbayar.</p></div><label class="switch"><input id="tts-enabled" type="checkbox"><span></span></label></div>
               <div class="setting-line"><div><strong>Bacakan komentar</strong><small>Aktif secara default; pesan penonton dibacakan otomatis.</small></div><label class="switch"><input id="read-comments" type="checkbox"><span></span></label></div>
               <div class="setting-line"><div><strong>Bacakan nama dan gift</strong><small>Suara saat penonton mengirim hadiah.</small></div><label class="switch"><input id="read-gifts" type="checkbox"><span></span></label></div>
-              <div class="field setting-field"><span>Pilihan suara</span><select id="voice-select"><option value="">Suara default perangkat</option></select><small class="field-help">Pilihan suara mengikuti browser dan sistem operasi yang digunakan.</small></div>
+              <div class="field setting-field"><span>Bahasa suara</span><select id="voice-language-filter"><option value="">Semua bahasa yang tersedia</option></select><small class="field-help" id="voice-language-help">Daftar bahasa mengikuti suara yang tersedia di HP atau komputer ini. Bahasa Jawa hanya muncul jika perangkat menyediakan suara Jawa.</small></div>
+              <div class="field setting-field"><span>Pilihan suara</span><select id="voice-select"><option value="">Suara default perangkat</option></select><small class="field-help" id="voice-list-help">Suara berasal dari browser dan sistem operasi, bukan diunduh dari LiveFlow.</small></div>
+              <div class="field setting-field"><span>Contoh kalimat untuk mencoba suara</span><input id="tts-test-text" type="text" maxlength="180" value="Halo! Selamat datang di LiveFlow Studio."><small class="field-help">Ketik kalimat dalam bahasa yang dipilih, lalu tekan Tes suara.</small></div>
               <div class="field setting-field"><span>Tempat keluaran suara</span><select id="audio-output"><option value="dashboard">Speaker dashboard — langsung dari komputer</option></select><small class="field-help">Suara komentar, gift, follow, like, dan share diputar langsung dari tab LiveFlow. OBS tidak diperlukan untuk mendengarkan suara.</small></div>
               <div class="range-row"><label for="speech-rate">Kecepatan bicara <b id="rate-value">1.0×</b></label><input id="speech-rate" type="range" min="0.5" max="2" step="0.1" value="1"></div>
               <div class="range-row"><label for="speech-volume">Volume <b id="volume-value">90%</b></label><input id="speech-volume" type="range" min="0" max="1" step="0.05" value="0.9"></div>
@@ -142,11 +150,12 @@
             </article>
             <article class="panel">
               <div class="panel-heading"><div><h3>Library suara</h3><p>Unggah audio sendiri untuk alert gift atau event.</p></div><span class="pill pill-soft" id="sound-count">0 FILE</span></div>
-              <label class="upload-zone" for="sound-upload"><span class="upload-symbol">↑</span><strong>Tarik file audio atau klik untuk memilih</strong><small>MP3, WAV, OGG, M4A, AAC · Maksimal 12 MB</small><input id="sound-upload" type="file" accept="audio/*,.m4a,.aac"></label>
+              <label class="upload-zone" for="sound-upload"><span class="upload-symbol">↑</span><strong>Tarik file audio atau klik untuk memilih</strong><small>MP3, WAV, OGG, M4A, AAC · Maksimal 3 MB</small><input id="sound-upload" type="file" accept="audio/*,.m4a,.aac"></label>
               <div class="sound-library" id="sound-library"><div class="empty-inline">Belum ada file suara. Unggah audio pertamamu.</div></div>
+              <small class="field-help">File MP3 diputar sebagai rekaman alert. Upload MP3 tidak otomatis mengkloning suara untuk membacakan teks.</small>
             </article>
           </div>
-          <div class="tip-banner subtle-banner"><span>ⓘ</span><div><strong>Suara langsung dari dashboard</strong><p>Biarkan tab LiveFlow tetap terbuka dan klik “Aktifkan suara browser” satu kali. Semua notifikasi diputar dari speaker komputer. OBS hanya opsional untuk menampilkan visual overlay; OBS bukan syarat agar suara LiveFlow terdengar.</p></div></div>
+          <div class="tip-banner subtle-banner"><span>ⓘ</span><div><strong>Speaker dashboard dan batas HP</strong><p>Di komputer, suara diputar langsung dari tab LiveFlow. Di HP, pasang LiveFlow ke layar utama agar mudah dibuka. Namun Android/iPhone dapat menangguhkan tab atau PWA saat kamu pindah ke TikTok atau mengunci layar. Website tidak bisa menjamin TTS/alert tetap berjalan di latar belakang; untuk itu diperlukan aplikasi pendamping native.</p></div></div>
         </section>
 
         <!-- GOALS -->
@@ -178,7 +187,8 @@
             <article class="panel"><div class="panel-heading"><div><h3>Profil LIVE</h3><p>Username yang terakhir digunakan untuk koneksi.</p></div></div><div class="settings-profile"><div class="profile-avatar-large">LF</div><div class="profile-name"><strong id="settings-username">Belum diatur</strong><small>TikTok LIVE username</small></div><button class="button button-light" id="edit-username">Ubah username</button></div></article>
             <article class="panel"><div class="panel-heading"><div><h3>Statistik sesi</h3><p>Reset angka like, gift, follow, share, dan komentar.</p></div></div><div class="danger-row"><div><strong>Reset penghitung LIVE</strong><small>Tidak menghapus aksi, file audio, atau pengaturan.</small></div><button class="button button-danger" id="reset-counters">Reset statistik</button></div></article>
             <article class="panel"><div class="panel-heading"><div><h3>Akun LiveFlow</h3><p>Pengaturan dan file audio tersimpan di workspace akun ini.</p></div></div><div class="danger-row"><div><strong>Keluar dari akun</strong><small>Gunakan ini jika membuka LiveFlow di perangkat bersama.</small></div><button class="button button-light" id="logout-button">Keluar akun</button></div></article>
-            <article class="panel"><div class="panel-heading"><div><h3>Tentang LiveFlow Studio</h3><p>Platform online untuk membantu interaksi TikTok LIVE.</p></div></div><div class="about-list"><div><span>Versi aplikasi</span><strong>2.0.2</strong></div><div><span>Penyimpanan</span><strong>Netlify Database</strong></div><div><span>Koneksi TikTok</span><strong>Konektor komunitas tidak resmi</strong></div><div><span>Hosting & database</span><strong>Kuota Netlify berlaku</strong></div></div></article>
+            <article class="panel"><div class="panel-heading"><div><h3>Gunakan di HP</h3><p>Tambahkan LiveFlow ke layar utama agar terasa seperti aplikasi.</p></div></div><div class="mobile-install-copy"><p><strong>Android:</strong> buka LiveFlow di Chrome → menu ⋮ → Install app / Tambahkan ke layar utama.</p><p><strong>iPhone:</strong> buka LiveFlow di Safari → tombol Bagikan → Add to Home Screen / Tambahkan ke Layar Utama.</p><p class="field-help">PWA membantu akses dan menyimpan tampilan aplikasi. PWA tidak dapat menjamin koneksi TikTok dan audio terus aktif setelah aplikasi ditutup atau berjalan di latar belakang.</p></div></article>
+            <article class="panel"><div class="panel-heading"><div><h3>Tentang LiveFlow Studio</h3><p>Platform online untuk membantu interaksi TikTok LIVE.</p></div></div><div class="about-list"><div><span>Versi aplikasi</span><strong>2.0.5</strong></div><div><span>Penyimpanan</span><strong>Netlify Database</strong></div><div><span>Koneksi TikTok</span><strong>Konektor komunitas tidak resmi</strong></div><div><span>Hosting & database</span><strong>Kuota Netlify berlaku</strong></div></div></article>
           </div>
         </section>
       </div>
@@ -192,6 +202,7 @@
       <p class="muted" id="login-description">Masuk untuk membuka dashboard LIVE milikmu.</p>
       <label class="field"><span>Username akun LiveFlow</span><input id="login-username" type="text" autocomplete="username" required minlength="3" maxlength="24" placeholder="contoh: kreator_live"></label>
       <label class="field"><span>Kata sandi</span><input id="login-password" type="password" autocomplete="current-password" required minlength="10" maxlength="128" placeholder="Minimal 10 karakter"></label>
+      <label class="remember-row"><input id="remember-me" type="checkbox" checked><span>Ingat saya di perangkat ini (login tetap tersimpan)</span></label>
       <div class="login-error hidden" id="login-error"></div>
       <button class="button button-primary button-block" id="login-button" type="submit">Masuk ke dashboard →</button>
       <p class="auth-switch-line"><span id="auth-switch-text">Belum punya akun?</span> <button type="button" id="auth-switch" class="auth-switch">Buat akun gratis</button></p>
