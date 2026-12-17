@@ -1,0 +1,50 @@
+
+name: Generate LiveFlow Web Push VAPID Keys
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Generate VAPID keys
+        run: |
+          mkdir -p /tmp/liveflow-vapid
+
+          npm install --prefix /tmp/liveflow-vapid --ignore-scripts --no-audit --no-fund web-push@4.0.0
+
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const webpush = require('/tmp/liveflow-vapid/node_modules/web-push');
+
+          const keys = webpush.generateVAPIDKeys();
+
+          const output = [
+            `WEB_PUSH_VAPID_PUBLIC_KEY=${keys.publicKey}`,
+            `WEB_PUSH_VAPID_PRIVATE_KEY=${keys.privateKey}`,
+            'WEB_PUSH_SUBJECT=mailto:alamat-email-kamu@example.com'
+          ].join('\n') + '\n';
+
+          fs.writeFileSync(
+            '/tmp/liveflow-vapid/liveflow-vapid-keys.txt',
+            output,
+            { mode: 0o600 }
+          );
+          NODE
+
+      - name: Upload VAPID keys
+        uses: actions/upload-artifact@v4
+        with:
+          name: liveflow-vapid-keys-PRIVATE
+          path: /tmp/liveflow-vapid/liveflow-vapid-keys.txt
+          retention-days: 1
