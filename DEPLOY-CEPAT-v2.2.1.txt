@@ -1,0 +1,18 @@
+LIVEFLOW STUDIO v2.2.1 — DEPLOY CEPAT
+
+1. Upload seluruh isi ZIP langsung ke root repository GitHub.
+2. Netlify: Base directory kosong, Build command `npm run build`, Publish directory `public`, Node 24.
+3. Jangan hapus `LIVEFLOW_JWT_SECRET`.
+4. Generate VAPID keys: setelah npm install, jalankan `npm run vapid:generate`.
+5. Tambahkan Environment Variables: `WEB_PUSH_VAPID_PUBLIC_KEY`, `WEB_PUSH_VAPID_PRIVATE_KEY` (secret), `WEB_PUSH_SUBJECT` (mailto email kontak asli).
+6. Commit GitHub dan deploy Netlify. Pastikan migrasi database `20261217000400_create_web_push_subscriptions.sql` applied.
+7. Login LiveFlow → Pengaturan → Notifikasi latar lintas perangkat → Aktifkan notifikasi perangkat ini → pilih event → Simpan.
+8. iPhone: Safari → Share → Add to Home Screen → buka ikon LiveFlow → aktifkan notifikasi.
+
+Catatan: notifikasi latar memakai bunyi sistem OS. MP3/TTS khusus hanya berjalan saat halaman aktif. Suara notifikasi dipengaruhi izin, Focus, volume, dan pengaturan OS.
+
+Cara membuat VAPID tanpa memasang Node di komputer:
+- GitHub → Actions → Generate LiveFlow Web Push VAPID Keys → Run workflow.
+- Unduh artifact liveflow-vapid-keys-PRIVATE (berlaku 1 hari).
+- Salin PUBLIC KEY, PRIVATE KEY, dan WEB_PUSH_SUBJECT ke Netlify Environment Variables.
+- Gunakan email kontak asli untuk WEB_PUSH_SUBJECT. Jangan upload file key ke repository.

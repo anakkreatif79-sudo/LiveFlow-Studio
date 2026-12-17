@@ -1,0 +1,11 @@
+LIVEFLOW STUDIO v2.2.1 — UNIVERSAL WEB PUSH
+
+- Satu PWA untuk Android, iPhone/iPad Home Screen, laptop, dan desktop.
+- Web Push subscriptions tersimpan per user/per device.
+- Server mengirim push untuk event LIVE saat dashboard tersembunyi/offline.
+- Service Worker menampilkan notifikasi OS dengan silent:false.
+- UI pengaturan perangkat dan event tersedia di Settings.
+- Sistem push memakai VAPID, bukan APNs key atau iOS native app.
+- Audio foreground: TTS/MP3 dengan antrean. Audio background: suara notifikasi standar sistem.
+
+Batasan: browser background tidak dapat memainkan arbitrary TTS/MP3 saat terminated; suara notifikasi mengikuti pengaturan OS.

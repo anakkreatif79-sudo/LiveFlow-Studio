@@ -5,6 +5,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
+import webpush from 'web-push';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { getDatabase } from '@netlify/database';
 import { TikTokLiveConnection, WebcastEvent, ControlEvent } from 'tiktok-live-connector';
@@ -32,6 +33,69 @@ app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 12, standardHeaders: 'draft-8', legacyHeaders: false, message: { ok: false, error: 'Terlalu banyak percobaan. Coba lagi dalam 15 menit.' } });
 const apiLimiter = rateLimit({ windowMs: 60 * 1000, limit: 180, standardHeaders: 'draft-8', legacyHeaders: false });
 
+
+// Universal Web Push: works with Android/desktop browsers and iOS/iPadOS 16.4+ Home Screen web apps.
+// Background alerts are operating-system notifications, not arbitrary background TTS/MP3 playback.
+function getWebPushConfig() {
+  const publicKey = String(process.env.WEB_PUSH_VAPID_PUBLIC_KEY || '').trim();
+  const privateKey = String(process.env.WEB_PUSH_VAPID_PRIVATE_KEY || '').trim();
+  const subject = String(process.env.WEB_PUSH_SUBJECT || '').trim();
+  const configured = Boolean(publicKey && privateKey && subject && (subject.startsWith('mailto:') || subject.startsWith('https://')));
+  if (configured) {
+    try { webpush.setVapidDetails(subject, publicKey, privateKey); }
+    catch (error) { console.warn('Web Push VAPID configuration invalid:', error.message); return { configured: false, publicKey: '', subject: '' }; }
+  }
+  return { configured, publicKey: configured ? publicKey : '', subject };
+}
+function webPushNotificationForEvent(event) {
+  const messages = {
+    comment: ['Komentar TikTok LIVE', `${event.user || 'Penonton'}: ${event.text || 'mengirim komentar'}`],
+    gift: ['Gift TikTok LIVE', `${event.user || 'Penonton'} mengirim ${event.gift || 'Gift'} ×${event.count || 1}`],
+    follow: ['Follower baru', `${event.user || 'Penonton'} mulai mengikuti LIVE`],
+    share: ['LIVE dibagikan', `${event.user || 'Penonton'} membagikan LIVE`],
+    like: ['Like masuk', `${event.user || 'Penonton'} memberi ${event.count || 1} Like`],
+    join: ['Penonton bergabung', `${event.user || 'Penonton'} bergabung ke LIVE`]
+  };
+  const [title, body] = messages[event.type] || ['Aktivitas LIVE', `${event.user || 'Penonton'} melakukan aktivitas LIVE`];
+  return { title, body };
+}
+const webPushThrottle = new Map();
+async function sendWebPushForEvent(userId, workspace, event) {
+  const settings = workspace?.settings || {};
+  if (settings.webPushEnabled !== true) return;
+  if (settings.webPushEvents?.[event.type] !== true) return;
+  const config = getWebPushConfig();
+  if (!config.configured) return;
+  // Send to each subscribed device. Its Service Worker suppresses the OS notification
+  // only when that same device already has a visible LiveFlow page (foreground audio handles it).
+  const throttleKey = `${userId}:${event.type}`;
+  const now = Date.now();
+  const cooldown = event.type === 'comment' ? 7000 : event.type === 'like' ? 20000 : 0;
+  if (cooldown && now - (webPushThrottle.get(throttleKey) || 0) < cooldown) return;
+  if (cooldown) webPushThrottle.set(throttleKey, now);
+  const { rows } = await pool.query('SELECT id, endpoint, p256dh, auth FROM web_push_subscriptions WHERE user_id=$1', [userId]);
+  if (!rows.length) return;
+  const { title, body } = webPushNotificationForEvent(event);
+  const payload = JSON.stringify({
+    title, body: String(body).slice(0, 220),
+    url: '/#dashboard', eventType: event.type, eventId: event.id || randomUUID(),
+    icon: '/icons/icon-192.png', badge: '/icons/icon-192.png'
+  });
+  const outcomes = await Promise.allSettled(rows.map(async row => {
+    const subscription = { endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } };
+    try {
+      await webpush.sendNotification(subscription, payload, { TTL: 90, urgency: 'high', topic: `lf-${event.type}`.slice(0, 32) });
+    } catch (error) {
+      if (error.statusCode === 404 || error.statusCode === 410) {
+        await pool.query('DELETE FROM web_push_subscriptions WHERE id=$1 AND user_id=$2', [row.id, userId]);
+        return;
+      }
+      throw error;
+    }
+  }));
+  for (const outcome of outcomes) if (outcome.status === 'rejected') console.warn('Web Push delivery failed:', outcome.reason?.message || outcome.reason);
+}
+
 const ioServer = app.listen(process.env.PORT || 3000);
 const io = new SocketIOServer(ioServer, {
   path: '/socket.io',
@@ -50,7 +114,7 @@ function randomOverlayKey() { return randomBytes(24).toString('hex'); }
 function defaultWorkspace() {
   return {
     profile: { username: '' },
-    settings: { ttsEnabled: true, readComments: true, readGiftMessages: true, soundAlertsEnabled: true, audioPriority: 'sound-first', audioOutput: 'dashboard', voiceName: '', speechLanguage: 'id-ID', speechRate: 1, speechVolume: 0.9, alertDuration: 6 },
+    settings: { ttsEnabled: true, readComments: true, readGiftMessages: true, soundAlertsEnabled: true, audioPriority: 'sound-first', audioOutput: 'dashboard', voiceName: '', speechLanguage: 'id-ID', speechRate: 1, speechVolume: 0.9, alertDuration: 6, webPushEnabled: false, webPushEvents: { comment: false, gift: true, follow: true, share: true, like: false, join: false } },
     goals: {
       likes: { label: 'Target Like', target: 1000, enabled: true },
       coins: { label: 'Target Gift', target: 1000, enabled: true },
@@ -76,7 +140,8 @@ function getSession(userId) {
       companionSockets: new Set(),
       mirrorActive: false,
       mirrorEnabled: true,
-      lastScreenFrameAt: 0
+      lastScreenFrameAt: 0,
+      streamRefreshTimer: null
     });
   }
   return liveSessions.get(userId);
@@ -90,7 +155,7 @@ async function getWorkspace(userId) {
     profile: row.profile || { username: '' },
     // Speaker dashboard is the primary output. Ignore legacy 'overlay' values
     // saved by earlier releases so alerts always play from the creator's browser.
-    settings: { ...defaultWorkspace().settings, ...(row.settings || {}), audioOutput: 'dashboard' },
+    settings: { ...defaultWorkspace().settings, ...(row.settings || {}), webPushEvents: { ...defaultWorkspace().settings.webPushEvents, ...(row.settings?.webPushEvents || {}) }, audioOutput: 'dashboard' },
     goals: row.goals || defaultWorkspace().goals,
     actions: Array.isArray(row.actions) ? row.actions : [],
     counters: row.counters || defaultWorkspace().counters,
@@ -318,7 +383,64 @@ async function handleLiveEvent(userId, type, raw) {
     alert.ttsText = defaultTtsText;
     await emitAlert(userId, workspace, alert);
   }
+  sendWebPushForEvent(userId, workspace, event).catch(error => console.warn('Web Push event failed:', error.message));
 }
+
+function extractTikTokHlsUrl(roomInfo) {
+  // TikTokLiveConnection.fetchRoomInfo() documents stream_url.hls_pull_url
+  // at the RoomInfoResponse root. Some package/API versions wrap room data.
+  const queue = [roomInfo];
+  const seen = new Set();
+  const allowedSuffixes = [
+    '.tiktokcdn.com', '.tiktokcdn-us.com', '.tiktokcdn-eu.com',
+    '.byteoversea.com', '.bytecdn.cn', '.tiktokv.com', '.ibytedtos.com'
+  ];
+  while (queue.length && seen.size < 40) {
+    const item = queue.shift();
+    if (!item || typeof item !== 'object' || seen.has(item)) continue;
+    seen.add(item);
+    const stream = item.stream_url || item.streamUrl || item.stream || {};
+    const raw = stream?.hls_pull_url || stream?.hlsPullUrl || stream?.hls_url || stream?.hlsUrl;
+    if (typeof raw === 'string' && raw) {
+      try {
+        const url = new URL(raw);
+        const host = url.hostname.toLowerCase();
+        const trustedHost = allowedSuffixes.some(suffix => host.endsWith(suffix));
+        if (url.protocol === 'https:' && trustedHost) return url.toString();
+      } catch { /* ignore malformed upstream values */ }
+    }
+    for (const key of ['data', 'roomInfo', 'room_info', 'data_room', 'room']) {
+      if (item[key] && typeof item[key] === 'object') queue.push(item[key]);
+    }
+  }
+  return '';
+}
+
+function stopStreamRefresh(session) {
+  if (session.streamRefreshTimer) clearInterval(session.streamRefreshTimer);
+  session.streamRefreshTimer = null;
+}
+
+function startStreamRefresh(userId, connection, session) {
+  stopStreamRefresh(session);
+  session.streamRefreshTimer = setInterval(async () => {
+    if (session.connection !== connection || !session.connectionState.connected) { stopStreamRefresh(session); return; }
+    try {
+      const info = await connection.fetchRoomInfo();
+      const streamUrl = extractTikTokHlsUrl(info) || extractTikTokHlsUrl(connection.roomInfo);
+      if (streamUrl && streamUrl !== session.connectionState.streamUrl) {
+        setConnectionState(userId, { streamUrl, streamAvailable: true, streamUpdatedAt: Date.now(), streamError: '' });
+      } else if (!streamUrl && session.connectionState.streamAvailable) {
+        setConnectionState(userId, { streamAvailable: false, streamError: 'TikTok tidak menyediakan sumber video yang dapat diputar saat ini.' });
+      }
+    } catch (error) {
+      // Keep the previous signed URL while it remains valid; the next refresh retries.
+      console.warn('TikTok LIVE video refresh failed:', error?.message || error);
+    }
+  }, 55_000);
+  session.streamRefreshTimer.unref?.();
+}
+
 function setConnectionState(userId, patch) {
   const session = getSession(userId);
   session.connectionState = { ...session.connectionState, ...patch };
@@ -334,7 +456,8 @@ async function connectToLive(userId, username) {
     try { await session.connection.disconnect(); } catch { /* ignore */ }
     session.connection = null;
   }
-  setConnectionState(userId, { connected: false, connecting: true, username: clean, roomId: '', error: '' });
+  stopStreamRefresh(session);
+  setConnectionState(userId, { connected: false, connecting: true, username: clean, roomId: '', error: '', streamUrl: '', streamAvailable: false, streamError: '' });
   const connection = new TikTokLiveConnection(clean, { enableExtendedGiftInfo: true });
   session.connection = connection;
   const eventMap = [
@@ -351,7 +474,8 @@ async function connectToLive(userId, username) {
   });
   connection.on(ControlEvent.DISCONNECTED, () => {
     if (session.connection !== connection) return;
-    setConnectionState(userId, { connected: false, connecting: false });
+    stopStreamRefresh(session);
+    setConnectionState(userId, { connected: false, connecting: false, streamUrl: '', streamAvailable: false, streamError: '' });
     session.connection = null;
   });
   try {
@@ -359,35 +483,44 @@ async function connectToLive(userId, username) {
     const workspace = await getWorkspace(userId);
     workspace.profile.username = clean;
     await saveWorkspace(userId, workspace);
-    const roomInfo = connection.roomInfo || connected?.roomInfo || {};
+    let roomInfo = connection.roomInfo || connected?.roomInfo || {};
+    if (!extractTikTokHlsUrl(roomInfo) && typeof connection.fetchRoomInfo === 'function') {
+      try { roomInfo = await connection.fetchRoomInfo(); } catch (error) { console.warn('Initial LIVE video lookup failed:', error?.message || error); }
+    }
     const roomData = roomInfo?.data?.data || roomInfo?.data || roomInfo || {};
     const room = roomData?.roomInfo || roomData?.room_info || roomData;
     const owner = room?.owner || roomData?.owner || {};
     const avatarList = owner?.avatar_thumb?.url_list || owner?.avatar_medium?.url_list || owner?.avatarLarger?.urlList || [];
+    const streamUrl = extractTikTokHlsUrl(roomInfo) || extractTikTokHlsUrl(connection.roomInfo);
     setConnectionState(userId, {
       connected: true, connecting: false, username: clean,
       roomId: connected?.roomId || connection.roomId || '', error: '',
       title: String(room?.title || roomData?.title || '').slice(0, 180),
       displayName: String(owner?.nickname || owner?.display_id || clean).slice(0, 80),
       avatarUrl: String(avatarList[0] || ''),
-      viewerCount: numeric(room?.user_count ?? room?.userCount ?? roomData?.user_count, 0)
+      viewerCount: numeric(room?.user_count ?? room?.userCount ?? roomData?.user_count, 0),
+      streamUrl, streamAvailable: Boolean(streamUrl), streamUpdatedAt: streamUrl ? Date.now() : 0,
+      streamError: streamUrl ? '' : 'TikTok tidak memberikan URL video LIVE yang dapat diputar untuk room ini.'
     });
+    startStreamRefresh(userId, connection, session);
     emitToUser(userId, 'state:update', buildPublicState(userId, workspace));
     return session.connectionState;
   } catch (error) {
+    stopStreamRefresh(session);
     session.connection = null;
-    setConnectionState(userId, { connected: false, connecting: false, username: clean, roomId: '', error: error?.message || 'Gagal terhubung ke TikTok LIVE.' });
+    setConnectionState(userId, { connected: false, connecting: false, username: clean, roomId: '', error: error?.message || 'Gagal terhubung ke TikTok LIVE.', streamUrl: '', streamAvailable: false, streamError: '' });
     throw error;
   }
 }
 async function disconnectLive(userId) {
   const session = getSession(userId);
+  stopStreamRefresh(session);
   if (session.connection) {
     const connection = session.connection;
     session.connection = null;
     try { await connection.disconnect(); } catch { /* ignore */ }
   }
-  setConnectionState(userId, { connected: false, connecting: false, roomId: '', error: '' });
+  setConnectionState(userId, { connected: false, connecting: false, roomId: '', error: '', streamUrl: '', streamAvailable: false, streamError: '' });
   return session.connectionState;
 }
 function sanitizeAction(body, existing = null) {
@@ -482,6 +615,75 @@ app.get('/api/sounds/:id', async (req, res, next) => {
 });
 
 app.use('/api', apiLimiter, requireAuth);
+app.get('/api/web-push/config', (_req, res) => {
+  const config = getWebPushConfig();
+  res.json({ ok: true, configured: config.configured, publicKey: config.publicKey, supported: true });
+});
+app.get('/api/web-push/status', async (req, res, next) => {
+  try {
+    const { rows } = await pool.query('SELECT id, user_agent, created_at, updated_at FROM web_push_subscriptions WHERE user_id=$1 ORDER BY updated_at DESC', [req.user.id]);
+    const config = getWebPushConfig();
+    const workspace = await getWorkspace(req.user.id);
+    res.json({ ok: true, configured: config.configured, deviceCount: rows.length, devices: rows, enabled: workspace.settings.webPushEnabled === true, events: workspace.settings.webPushEvents || {} });
+  } catch (error) { next(error); }
+});
+app.post('/api/web-push/subscribe', async (req, res, next) => {
+  try {
+    const config = getWebPushConfig();
+    if (!config.configured) return res.status(503).json({ ok: false, error: 'Web Push belum dikonfigurasi. Tambahkan WEB_PUSH_VAPID_PUBLIC_KEY, WEB_PUSH_VAPID_PRIVATE_KEY, dan WEB_PUSH_SUBJECT di Netlify.' });
+    const subscription = req.body?.subscription || {};
+    const endpoint = String(subscription.endpoint || '').trim();
+    const p256dh = String(subscription.keys?.p256dh || '').trim();
+    const auth = String(subscription.keys?.auth || '').trim();
+    if (!endpoint.startsWith('https://') || endpoint.length > 3000 || !p256dh || !auth) return res.status(400).json({ ok: false, error: 'Data langganan notifikasi browser tidak valid.' });
+    const userAgent = String(req.body?.userAgent || '').slice(0, 500);
+    const { rows } = await pool.query(
+      `INSERT INTO web_push_subscriptions (user_id, endpoint, p256dh, auth, user_agent, created_at, updated_at)
+       VALUES ($1,$2,$3,$4,$5,NOW(),NOW())
+       ON CONFLICT (endpoint) DO UPDATE SET user_id=EXCLUDED.user_id, p256dh=EXCLUDED.p256dh, auth=EXCLUDED.auth, user_agent=EXCLUDED.user_agent, updated_at=NOW()
+       RETURNING id, user_agent, created_at, updated_at`,
+      [req.user.id, endpoint, p256dh, auth, userAgent]
+    );
+    res.status(201).json({ ok: true, subscription: rows[0] });
+  } catch (error) { next(error); }
+});
+app.delete('/api/web-push/subscribe', async (req, res, next) => {
+  try {
+    const endpoint = String(req.body?.endpoint || '').trim();
+    if (!endpoint) return res.status(400).json({ ok: false, error: 'Endpoint langganan tidak ditemukan.' });
+    const result = await pool.query('DELETE FROM web_push_subscriptions WHERE user_id=$1 AND endpoint=$2', [req.user.id, endpoint]);
+    res.json({ ok: true, removed: Boolean(result.rowCount) });
+  } catch (error) { next(error); }
+});
+app.put('/api/web-push/settings', async (req, res, next) => {
+  try {
+    const workspace = await getWorkspace(req.user.id);
+    const allowed = ['comment', 'gift', 'follow', 'share', 'like', 'join'];
+    workspace.settings.webPushEnabled = Boolean(req.body?.enabled);
+    workspace.settings.webPushEvents = Object.fromEntries(allowed.map(type => [type, Boolean(req.body?.events?.[type])]));
+    await saveWorkspace(req.user.id, workspace);
+    emitToUser(req.user.id, 'state:update', buildPublicState(req.user.id, workspace));
+    res.json({ ok: true, enabled: workspace.settings.webPushEnabled, events: workspace.settings.webPushEvents });
+  } catch (error) { next(error); }
+});
+app.post('/api/web-push/test', async (req, res, next) => {
+  try {
+    const config = getWebPushConfig();
+    if (!config.configured) return res.status(503).json({ ok: false, error: 'VAPID Web Push belum dikonfigurasi di Netlify.' });
+    const { rows } = await pool.query('SELECT id, endpoint, p256dh, auth FROM web_push_subscriptions WHERE user_id=$1', [req.user.id]);
+    if (!rows.length) return res.status(404).json({ ok: false, error: 'Belum ada perangkat yang mengaktifkan notifikasi Web Push.' });
+    const payload = JSON.stringify({ title: 'Tes notifikasi LiveFlow', body: 'Web Push berhasil diterima perangkat ini.', url: '/#settings', icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', eventType: 'test' });
+    const outcomes = await Promise.allSettled(rows.map(async row => {
+      try { await webpush.sendNotification({ endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } }, payload, { TTL: 90, urgency: 'high' }); }
+      catch (error) {
+        if (error.statusCode === 404 || error.statusCode === 410) await pool.query('DELETE FROM web_push_subscriptions WHERE id=$1 AND user_id=$2', [row.id, req.user.id]);
+        throw error;
+      }
+    }));
+    const sent = outcomes.filter(item => item.status === 'fulfilled').length;
+    res.json({ ok: sent > 0, sent, total: rows.length, error: sent ? undefined : 'Tidak ada notifikasi yang berhasil dikirim. Periksa izin perangkat dan konfigurasi VAPID.' });
+  } catch (error) { next(error); }
+});
 app.get('/api/state', async (req, res, next) => {
   try { const workspace = await getWorkspace(req.user.id); res.json(buildPublicState(req.user.id, workspace)); }
   catch (error) { next(error); }
@@ -505,7 +707,9 @@ app.put('/api/settings', async (req, res, next) => {
       // LiveFlow plays audio directly from the dashboard; OBS is optional.
       audioOutput: 'dashboard',
       voiceName: String(body.voiceName || '').slice(0, 100), speechLanguage: String(body.speechLanguage || 'id-ID').slice(0, 24), speechRate: Math.min(2, Math.max(.5, numeric(body.speechRate, 1))),
-      speechVolume: Math.min(1, Math.max(0, numeric(body.speechVolume, .9))), alertDuration: Math.min(25, Math.max(2, numeric(body.alertDuration, 6)))
+      speechVolume: Math.min(1, Math.max(0, numeric(body.speechVolume, .9))), alertDuration: Math.min(25, Math.max(2, numeric(body.alertDuration, 6))),
+      iosPushEnabled: body.iosPushEnabled === undefined ? Boolean(workspace.settings.iosPushEnabled) : Boolean(body.iosPushEnabled),
+      iosPushEvents: { ...workspace.settings.iosPushEvents, ...(body.iosPushEvents && typeof body.iosPushEvents === 'object' ? body.iosPushEvents : {}) }
     };
     await saveWorkspace(req.user.id, workspace); emitToUser(req.user.id, 'state:update', buildPublicState(req.user.id, workspace));
     io.to(overlayRoom(req.user.id)).emit('state:update', buildOverlayState(workspace)); res.json({ ok: true, settings: workspace.settings });
@@ -610,9 +814,11 @@ app.get('/api/overlay/check', async (req, res) => {
 
 io.use(async (socket, next) => {
   try {
-    const token = String(socket.handshake.auth?.token || '');
+    const headerAuth = String(socket.handshake.headers?.authorization || '');
+    const headerToken = /^Bearer\s+/i.test(headerAuth) ? headerAuth.replace(/^Bearer\s+/i, '') : '';
+    const token = String(socket.handshake.auth?.token || headerToken || '');
     const overlayKey = String(socket.handshake.auth?.overlayKey || '');
-    socket.data.clientType = String(socket.handshake.auth?.clientType || 'dashboard').slice(0, 40);
+    socket.data.clientType = String(socket.handshake.auth?.clientType || socket.handshake.headers?.['x-liveflow-client'] || 'dashboard').slice(0, 40);
     const user = token ? verifyToken(token) : null;
     if (user) {
       socket.data.userId = user.id; socket.data.scope = 'dashboard'; return next();
@@ -629,19 +835,24 @@ io.on('connection', async socket => {
     const userId = socket.data.userId;
     const workspace = await getWorkspace(userId);
     socket.join(socket.data.scope === 'overlay' ? overlayRoom(userId) : userRoom(userId));
+    socket.data.clientVisible = true;
     if (socket.data.scope === 'overlay') socket.emit('state:update', buildOverlayState(workspace));
     else {
       socket.emit('state:update', buildPublicState(userId, workspace));
       socket.emit('connection:update', getSession(userId).connectionState);
     }
     const session = getSession(userId);
-    if (socket.data.clientType === 'android-audio-companion') {
+    if (['android-audio-companion', 'ios-audio-companion'].includes(socket.data.clientType)) {
       session.companionSockets.add(socket.id);
       io.to(userRoom(userId)).emit('device:companion-status', { connected: true });
     } else if (socket.data.scope === 'dashboard') {
       socket.emit('device:companion-status', { connected: session.companionSockets.size > 0 });
       socket.emit('device:mirror-status', { active: session.mirrorActive, enabled: session.mirrorEnabled });
     }
+    socket.on('client:visibility', payload => {
+      if (socket.data.scope !== 'dashboard') return;
+      socket.data.clientVisible = payload?.visible === true;
+    });
     socket.on('device:screen-frame', payload => {
       if (socket.data.scope !== 'dashboard' || socket.data.clientType !== 'android-screen-mirror') return;
       const now = Date.now();
@@ -671,7 +882,7 @@ io.on('connection', async socket => {
       io.to(userRoom(userId)).emit('device:mirror-status', { active: session.mirrorActive, enabled: session.mirrorEnabled });
     });
     socket.on('disconnect', () => {
-      if (socket.data.clientType === 'android-audio-companion') {
+      if (['android-audio-companion', 'ios-audio-companion'].includes(socket.data.clientType)) {
         session.companionSockets.delete(socket.id);
         io.to(userRoom(userId)).emit('device:companion-status', { connected: session.companionSockets.size > 0 });
       }

@@ -13,13 +13,17 @@ let activeAudioElement = null;
 let keepAwakeRequested = false;
 let noSleepInstance = null;
 let nativeWakeLock = null;
+let liveHlsInstance = null;
+let livePlayerUrl = '';
+let livePlayerError = '';
+let liveVideoDimensions = { width: 0, height: 0 };
 let availableVoices = [];
 let installPromptEvent = null;
 let pwaInstallAvailable = false;
 const state = {
   profile: { username: '' }, settings: {}, goals: {}, actions: [], counters: {},
   connection: { connected: false, connecting: false, username: '', error: '' },
-  events: [], sounds: [], overlayKey: '', eventFilter: 'all', editingActionId: null, nativeCompanionConnected: false, mirrorConnected: false, mirrorEnabled: true, workspaceFrame: null, workspaceVideoVisible: true, workspaceAudioEnabled: true, workspaceOrientation: 'auto'
+  events: [], sounds: [], overlayKey: '', eventFilter: 'all', editingActionId: null, workspaceVideoVisible: true, workspaceAudioEnabled: true, workspaceLiveVideoAudioEnabled: false, workspaceOrientation: 'auto'
 };
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -88,10 +92,54 @@ function navigate(page) {
   if (page === 'studio') renderStudioWorkspace();
 }
 
+function destroyLivePlayer() {
+  const video = $('#studio-live-video');
+  if (liveHlsInstance) { try { liveHlsInstance.destroy(); } catch {} liveHlsInstance = null; }
+  if (video) { try { video.pause(); video.removeAttribute('src'); video.load(); } catch {} }
+  livePlayerUrl = '';
+}
+
+function attachLivePlayer(url) {
+  const video = $('#studio-live-video');
+  if (!video || !url || url === livePlayerUrl) return;
+  destroyLivePlayer();
+  livePlayerUrl = url;
+  video.muted = !state.workspaceLiveVideoAudioEnabled;
+  video.hidden = false;
+  const empty = $('#studio-stage-empty');
+  if (empty) empty.hidden = true;
+  if (window.Hls && window.Hls.isSupported()) {
+    liveHlsInstance = new window.Hls({ enableWorker: true, lowLatencyMode: true, backBufferLength: 30, maxBufferLength: 25 });
+    liveHlsInstance.on(window.Hls.Events.ERROR, (_event, data) => {
+      if (data?.fatal) {
+        livePlayerError = data.details || data.type || 'Pemutar HLS gagal.';
+        $('#studio-screen-status').textContent = `Video belum dapat diputar (${livePlayerError}). Coba sambungkan ulang atau buka LIVE langsung di TikTok.`;
+        if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR) liveHlsInstance?.startLoad();
+        else if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) liveHlsInstance?.recoverMediaError();
+      }
+    });
+    liveHlsInstance.loadSource(url);
+    liveHlsInstance.attachMedia(video);
+    liveHlsInstance.on(window.Hls.Events.MANIFEST_PARSED, () => {
+      livePlayerError = '';
+      video.play().catch(() => { $('#studio-screen-status').textContent = 'Ketuk Putar untuk memulai video LIVE.'; });
+    });
+  } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+    // Safari/iPhone has native HLS playback; no hls.js is needed there.
+    video.src = url;
+    video.load();
+    video.play().catch(() => { $('#studio-screen-status').textContent = 'Ketuk Putar untuk memulai video LIVE.'; });
+  } else {
+    livePlayerError = 'Browser ini tidak mendukung HLS.';
+    video.hidden = true;
+    if (empty) { empty.hidden = false; empty.querySelector('strong').textContent = livePlayerError; empty.querySelector('p').textContent = 'Buka LIVE langsung di TikTok atau gunakan browser dengan dukungan HLS.'; }
+  }
+}
+
 function renderStudioWorkspace() {
   const connected = Boolean(state.connection.connected);
   const livePill = $('#studio-live-pill');
-  if (!$('#studio-live-pill')) return;
+  if (!livePill) return;
   livePill.classList.toggle('online', connected);
   livePill.innerHTML = `<i class="status-dot ${connected ? 'online' : ''}"></i> ${connected ? 'LIVE AKTIF' : 'OFFLINE'}`;
   $('#studio-username').textContent = connected ? `@${state.connection.username}` : 'Belum terhubung';
@@ -99,40 +147,53 @@ function renderStudioWorkspace() {
   $('#studio-live-status').textContent = connected ? 'Sedang LIVE' : 'Belum terhubung';
   $('#studio-viewers').textContent = connected && Number.isFinite(Number(state.connection.viewerCount)) ? fmt(state.connection.viewerCount) : '—';
   $('#studio-live-title').textContent = connected ? (state.connection.title || 'LIVE aktif') : 'Belum tersedia';
-  $('#studio-companion-status').textContent = state.nativeCompanionConnected ? 'Aktif · audio latar' : 'Belum tersambung';
-  $('#studio-mirror-status').textContent = !state.mirrorConnected ? 'Tidak aktif' : (state.mirrorEnabled ? 'Berbagi layar' : 'Dijeda · gambar tidak dikirim');
-  $('#studio-screen-status').textContent = state.workspaceFrame ? `Gambar diterima · ${state.workspaceFrame.width}×${state.workspaceFrame.height} · ${timeAgo(state.workspaceFrame.timestamp)}` : 'Menunggu gambar dari Android Companion.';
+  $('#studio-video-status').textContent = state.connection.streamAvailable ? 'Sumber video tersedia' : (connected ? 'Sumber video tidak tersedia' : 'Menunggu username');
+  $('#studio-screen-status').textContent = state.connection.streamAvailable ? 'Video LIVE langsung dari room TikTok.' : (connected ? (state.connection.streamError || 'TikTok belum memberikan sumber video.') : 'Hubungkan username TikTok LIVE untuk mencari video.');
   $('#studio-nav-live')?.classList.toggle('connected', connected);
   const initials = (state.connection.username || 'LF').replace(/[^a-z0-9]/ig, '').slice(0, 2).toUpperCase() || 'LF';
   const avatar = $('#studio-avatar');
   avatar.textContent = state.connection.avatarUrl ? '' : initials;
-  avatar.style.backgroundImage = state.connection.avatarUrl ? `url(\"${String(state.connection.avatarUrl).replace(/[\"\\]/g, '')}\")` : 'none';
+  avatar.style.backgroundImage = state.connection.avatarUrl ? `url("${String(state.connection.avatarUrl).replace(/["\\]/g, '')}")` : 'none';
   avatar.style.backgroundSize = 'cover'; avatar.style.backgroundPosition = 'center';
-  const frame = $('#studio-screen-frame');
+  const video = $('#studio-live-video');
   const empty = $('#studio-stage-empty');
   const stage = $('#studio-stage');
+  const streamUrl = state.connection.streamUrl || '';
+  const detectedWidth = liveVideoDimensions.width || video?.videoWidth || 0;
+  const detectedHeight = liveVideoDimensions.height || video?.videoHeight || 0;
   const orientation = state.workspaceOrientation === 'auto'
-    ? (state.workspaceFrame && state.workspaceFrame.width > state.workspaceFrame.height ? 'landscape' : 'portrait')
+    ? (detectedWidth && detectedHeight ? (detectedWidth > detectedHeight ? 'landscape' : 'portrait') : 'portrait')
     : state.workspaceOrientation;
   stage.classList.toggle('landscape', orientation === 'landscape');
   stage.classList.toggle('portrait', orientation === 'portrait');
   $('#studio-frame-orientation').textContent = orientation.toUpperCase();
   $('#studio-orientation-label').textContent = state.workspaceOrientation === 'auto' ? 'AUTO ORIENTATION' : orientation.toUpperCase();
-  if (state.workspaceFrame?.data && state.workspaceVideoVisible) {
-    if (frame.src !== state.workspaceFrame.data) frame.src = state.workspaceFrame.data;
-    frame.hidden = false; empty.hidden = true;
+  if (!state.workspaceVideoVisible) {
+    if (video) video.hidden = true;
+    if (empty) { empty.hidden = false; empty.querySelector('strong').textContent = 'Video LIVE disembunyikan'; empty.querySelector('p').textContent = 'Aktifkan kembali Tampilkan video LIVE untuk melihat siaran.'; }
+    if (video) video.pause();
+  } else if (streamUrl) {
+    attachLivePlayer(streamUrl);
+    if (video) { video.hidden = false; video.muted = !state.workspaceLiveVideoAudioEnabled; }
+    if (empty) empty.hidden = true;
   } else {
-    frame.hidden = true; empty.hidden = false;
-    if (!state.workspaceVideoVisible) { empty.querySelector('strong').textContent = 'Gambar LIVE disembunyikan'; empty.querySelector('p').textContent = 'Aktifkan kembali Tampilkan gambar untuk melihat cerminan layar.'; }
-    else { empty.querySelector('strong').textContent = connected ? 'Menunggu cerminan layar' : 'Belum ada gambar LIVE'; empty.querySelector('p').textContent = 'Hubungkan LIVE, lalu buka aplikasi LiveFlow Companion di Android dan pilih “Mulai cermin layar”.'; }
+    if (livePlayerUrl) destroyLivePlayer();
+    if (video) video.hidden = true;
+    if (empty) {
+      empty.hidden = false;
+      empty.querySelector('strong').textContent = connected ? 'Video LIVE belum tersedia' : 'Belum terhubung ke LIVE';
+      empty.querySelector('p').textContent = connected ? (state.connection.streamError || 'TikTok tidak memberikan sumber video yang dapat diputar untuk room ini.') : 'Masukkan username TikTok yang sedang LIVE di halaman Ringkasan.';
+    }
   }
   $('#studio-video-enabled').checked = state.workspaceVideoVisible;
   $('#studio-audio-enabled').checked = state.workspaceAudioEnabled;
+  $('#studio-player-audio-enabled').checked = state.workspaceLiveVideoAudioEnabled;
   $('#studio-orientation').value = state.workspaceOrientation;
   $('#studio-events').innerHTML = state.events.length ? state.events.slice(0, 5).map(eventMarkup).join('') : emptyEvents();
   const openLink = $('#studio-open-tiktok');
   openLink.href = connected ? `https://www.tiktok.com/@${encodeURIComponent(state.connection.username)}/live` : 'https://www.tiktok.com/live';
 }
+
 
 function timeAgo(timestamp) {
   const seconds = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
@@ -248,6 +309,84 @@ async function loadSounds() {
   try { state.sounds = await api('/api/sounds'); renderSoundSelects(); } catch (error) { console.error(error); }
 }
 
+function webPushEventsFromForm() {
+  return Object.fromEntries(['comment', 'gift', 'follow', 'share', 'like', 'join'].map(type => [type, $(`#web-push-${type}`)?.checked === true]));
+}
+function renderWebPushSettings() {
+  const settings = state.settings || {};
+  $('#web-push-enabled').checked = Boolean(settings.webPushEnabled);
+  const events = settings.webPushEvents || {};
+  for (const type of ['comment', 'gift', 'follow', 'share', 'like', 'join']) {
+    const control = $(`#web-push-${type}`);
+    if (control) control.checked = Boolean(events[type]);
+  }
+}
+function base64UrlToUint8Array(value) {
+  const padding = '='.repeat((4 - value.length % 4) % 4);
+  const base64 = (value + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(base64);
+  return Uint8Array.from([...raw].map(char => char.charCodeAt(0)));
+}
+async function refreshWebPushStatus() {
+  const status = $('#web-push-status');
+  try {
+    const result = await api('/api/web-push/status');
+    $('#web-push-device-count').textContent = `${result.deviceCount || 0} perangkat terdaftar`;
+    $('#web-push-config-status').textContent = result.configured ? 'Server Web Push siap.' : 'VAPID belum dikonfigurasi di Netlify.';
+    status.textContent = result.configured ? 'Server siap' : 'Menunggu konfigurasi';
+    status.classList.toggle('pill-green', Boolean(result.configured));
+    const list = $('#web-push-device-list');
+    list.innerHTML = result.devices?.length
+      ? result.devices.map(device => `<div class="ios-device-row"><span class="ios-device-symbol">🔔</span><span><strong>${esc((device.user_agent || 'Browser').slice(0, 90))}</strong><small>${new Date(device.updated_at).toLocaleString('id-ID')}</small></span></div>`).join('')
+      : '<div class="empty-inline">Belum ada perangkat yang mengaktifkan Web Push.</div>';
+    state.settings.webPushEnabled = Boolean(result.enabled);
+    state.settings.webPushEvents = result.events || {};
+    renderWebPushSettings();
+  } catch (error) {
+    status.textContent = 'Belum terhubung';
+    $('#web-push-config-status').textContent = error.message || 'Tidak dapat memeriksa Web Push.';
+  }
+}
+async function enableWebPushForThisDevice() {
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+    throw new Error('Browser ini belum mendukung Web Push. Gunakan Safari Home Screen iOS 16.4+, Chrome Android, atau browser desktop yang mendukung.');
+  }
+  const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+  if (isIOS && !standalone) throw new Error('Di iPhone: buka menu Bagikan Safari → Tambahkan ke Layar Utama. Buka ikon LiveFlow dari Home Screen, lalu aktifkan notifikasi.');
+  // Request permission while the click gesture is still active (required by Safari/iOS).
+  const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+  if (permission !== 'granted') throw new Error('Izin notifikasi belum diberikan. Izinkan notifikasi LiveFlow di pengaturan browser/perangkat.');
+  const config = await api('/api/web-push/config');
+  if (!config.configured || !config.publicKey) throw new Error('Server Web Push belum dikonfigurasi. Admin perlu mengisi WEB_PUSH_VAPID_PUBLIC_KEY, WEB_PUSH_VAPID_PRIVATE_KEY, dan WEB_PUSH_SUBJECT di Netlify.');
+  const registration = await navigator.serviceWorker.ready;
+  let subscription = await registration.pushManager.getSubscription();
+  if (!subscription) subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlToUint8Array(config.publicKey) });
+  const result = await api('/api/web-push/subscribe', { method: 'POST', body: JSON.stringify({ subscription: subscription.toJSON(), userAgent: navigator.userAgent }) });
+  toast('Perangkat ini berhasil didaftarkan untuk notifikasi latar.');
+  await refreshWebPushStatus();
+  return result;
+}
+async function saveWebPushSettings() {
+  try {
+    const enabled = $('#web-push-enabled').checked;
+    const events = webPushEventsFromForm();
+    const result = await api('/api/web-push/settings', { method: 'PUT', body: JSON.stringify({ enabled, events }) });
+    state.settings.webPushEnabled = result.enabled;
+    state.settings.webPushEvents = result.events;
+    toast('Pengaturan Web Push disimpan.');
+  } catch (error) { toast(error.message); }
+}
+async function sendWebPushTest() {
+  const button = $('#web-push-test');
+  if (button) { button.disabled = true; button.textContent = 'Mengirim…'; }
+  try {
+    const result = await api('/api/web-push/test', { method: 'POST', body: '{}' });
+    toast(`Notifikasi tes dikirim ke ${result.sent} perangkat.`);
+  } catch (error) { toast(error.message); }
+  finally { if (button) { button.disabled = false; button.textContent = 'Kirim notifikasi tes'; } }
+}
+
 function renderSettings() {
   $('#tts-enabled').checked = Boolean(state.settings.ttsEnabled);
   $('#read-comments').checked = Boolean(state.settings.readComments);
@@ -260,6 +399,7 @@ function renderSettings() {
   $('#speech-volume').value = state.settings.speechVolume ?? .9;
   $('#rate-value').textContent = `${Number(state.settings.speechRate ?? 1).toFixed(1)}×`;
   $('#volume-value').textContent = `${Math.round(Number(state.settings.speechVolume ?? .9) * 100)}%`;
+  renderWebPushSettings();
 }
 function renderGoalsInputs() {
   for (const key of ['likes', 'coins', 'follows']) {
@@ -505,14 +645,12 @@ function speak(text, settings = state.settings) {
 }
 
 function handleDashboardSpeak(payload) {
-  if (state.nativeCompanionConnected) return; // Android Companion owns audio while connected.
   if (!payload || payload.settings?.ttsEnabled === false) return;
   speak(payload.text, payload.settings || state.settings);
 }
 
 function handleDashboardAlert(payload) {
   if (!payload) return;
-  if (state.nativeCompanionConnected) { const message = [payload.title, payload.message].filter(Boolean).join(' — '); if (message) toast(message); return; }
   const message = [payload.title, payload.message].filter(Boolean).join(' — ');
   if (message) toast(message);
   const settings = { ...state.settings, ...(payload.settings || {}) };
@@ -852,10 +990,22 @@ function initListeners() {
   });
   $('#studio-video-enabled')?.addEventListener('change', event => {
     state.workspaceVideoVisible = event.target.checked;
-    state.mirrorEnabled = state.workspaceVideoVisible;
-    socket?.emit('device:mirror-control', { enabled: state.workspaceVideoVisible });
-    toast(state.workspaceVideoVisible ? 'Pengiriman gambar LIVE dilanjutkan.' : 'Pengiriman gambar LIVE dijeda.');
+    if (!state.workspaceVideoVisible) $('#studio-live-video')?.pause();
+    else if (state.connection.streamUrl) $('#studio-live-video')?.play().catch(() => toast('Ketuk Putar pada video LIVE.'));
     renderStudioWorkspace();
+  });
+  $('#studio-player-audio-enabled')?.addEventListener('change', event => {
+    state.workspaceLiveVideoAudioEnabled = event.target.checked;
+    const video = $('#studio-live-video');
+    if (video) { video.muted = !state.workspaceLiveVideoAudioEnabled; if (state.workspaceLiveVideoAudioEnabled) video.play().catch(() => toast('Ketuk Putar untuk mengaktifkan audio LIVE.')); }
+  });
+  $('#studio-live-video')?.addEventListener('loadedmetadata', event => {
+    liveVideoDimensions = { width: event.target.videoWidth || 0, height: event.target.videoHeight || 0 };
+    renderStudioWorkspace();
+  });
+  $('#studio-live-video')?.addEventListener('error', () => {
+    livePlayerError = 'Sumber video TikTok gagal dimuat atau sudah kedaluwarsa.';
+    $('#studio-screen-status').textContent = livePlayerError;
   });
   $('#studio-audio-enabled')?.addEventListener('change', event => {
     state.workspaceAudioEnabled = event.target.checked;
@@ -865,6 +1015,17 @@ function initListeners() {
   });
   $('#studio-orientation')?.addEventListener('change', event => { state.workspaceOrientation = event.target.value; renderStudioWorkspace(); });
   $('#studio-connect-shortcut')?.addEventListener('click', () => { navigate('dashboard'); $('#username-input')?.focus(); });
+
+  $('#web-push-enable')?.addEventListener('click', async () => {
+    const button = $('#web-push-enable');
+    button.disabled = true; button.textContent = 'Mengaktifkan…';
+    try { await enableWebPushForThisDevice(); }
+    catch (error) { toast(error.message); $('#web-push-help').textContent = error.message; }
+    finally { button.disabled = false; button.textContent = 'Aktifkan notifikasi perangkat ini'; }
+  });
+  $('#web-push-refresh')?.addEventListener('click', refreshWebPushStatus);
+  $('#web-push-save')?.addEventListener('click', saveWebPushSettings);
+  $('#web-push-test')?.addEventListener('click', sendWebPushTest);
 
   $('#reset-counters').addEventListener('click', async () => {
     if (!confirm('Reset semua penghitung sesi LIVE ke nol?')) return;
@@ -930,15 +1091,13 @@ function startSocket() {
   script.src = apiUrl('/socket.io/socket.io.js');
   script.onload = () => {
     socket = io(API_ORIGIN, { autoConnect: false, transports: ['websocket', 'polling'], reconnection: true, reconnectionAttempts: Infinity, reconnectionDelay: 1000, reconnectionDelayMax: 10000, auth: { token: readToken() } });
+    socket.on('connect', () => socket.emit('client:visibility', { visible: !document.hidden }));
     socket.on('state:update', payload => applyState(payload));
     socket.on('connection:update', connection => { state.connection = connection; renderConnection(); renderStudioWorkspace(); });
     socket.on('live:event', event => { state.events.unshift(event); if (state.events.length > 150) state.events.length = 150; renderEvents(); });
-    socket.on('live:speak', handleDashboardSpeak);
-    socket.on('live:alert', handleDashboardAlert);
-    socket.on('device:companion-status', payload => { state.nativeCompanionConnected = Boolean(payload?.connected); renderStudioWorkspace(); toast(state.nativeCompanionConnected ? 'Audio berpindah ke LiveFlow Companion.' : 'LiveFlow Companion terputus.'); });
-    socket.on('device:mirror-status', payload => { state.mirrorConnected = Boolean(payload?.active); state.mirrorEnabled = payload?.enabled !== false; state.workspaceVideoVisible = state.mirrorEnabled; renderStudioWorkspace(); });
-    socket.on('device:mirror-control', payload => { state.mirrorEnabled = payload?.enabled !== false; state.workspaceVideoVisible = state.mirrorEnabled; renderStudioWorkspace(); });
-    socket.on('device:screen-frame', payload => { if (payload?.data) { state.workspaceFrame = { data: payload.data, width: Number(payload.width) || 0, height: Number(payload.height) || 0, timestamp: Number(payload.timestamp) || Date.now() }; renderStudioWorkspace(); } });
+    socket.on('live:speak', payload => { if (!document.hidden) handleDashboardSpeak(payload); });
+    socket.on('live:alert', payload => { if (!document.hidden) handleDashboardAlert(payload); });
+    // Direct TikTok HLS player is the primary Workspace video source. Legacy screen-mirror events are ignored.
     socket.on('connect_error', error => {
       if (/unauthorized|akses ditolak/i.test(error.message || '')) {
         clearAuth();
@@ -961,6 +1120,7 @@ async function enterWorkspace() {
       appStarted = true;
       startSocket();
       await loadSounds();
+      await refreshWebPushStatus();
       if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
       setInterval(() => { renderEvents(); }, 15000);
     }
@@ -978,6 +1138,7 @@ async function boot() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/service-worker.js').catch(error => console.warn('Service worker registration failed:', error));
   window.addEventListener('beforeinstallprompt', event => { event.preventDefault(); installPromptEvent = event; pwaInstallAvailable = true; });
   document.addEventListener('visibilitychange', async () => {
+    socket?.emit('client:visibility', { visible: document.visibilityState === 'visible' });
     if (document.visibilityState === 'visible' && keepAwakeRequested) {
       // Screen locks are released when the document is hidden; reacquire only after it returns.
       try {

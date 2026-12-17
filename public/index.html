@@ -11,10 +11,11 @@
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <title>LiveFlow Studio</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/styles.css?v=2.0.9">
+  <link rel="stylesheet" href="/styles.css?v=2.2.1">
   <script src="/runtime-config.js"></script>
   <script defer src="/vendor/NoSleep.min.js"></script>
-  <script defer src="/app.js?v=2.0.9"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/hls.js@1.7.5/dist/hls.min.js"></script>
+  <script defer src="/app.js?v=2.2.1"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -39,7 +40,7 @@
           <span><strong id="side-status-text">Belum terhubung</strong><small id="side-username">Hubungkan akun LIVE</small></span>
         </div>
         <button class="nav-item" data-page="settings"><span class="nav-icon">⚙</span><span>Pengaturan</span></button>
-        <div class="sidebar-foot">LIVEFLOW STUDIO <span>v2.0.8</span></div>
+        <div class="sidebar-foot">LIVEFLOW STUDIO <span>v2.2.1</span></div>
       </div>
     </aside>
 
@@ -111,33 +112,34 @@
         <!-- WORKSPACE LIVE STUDIO -->
         <section class="page" id="page-studio">
           <div class="page-heading">
-            <div><p class="eyebrow">CREATOR WORKSPACE</p><h1>Workspace LIVE</h1><p class="muted">Pantau status LIVE dan tampilan layar TikTok dari perangkat Android Companion.</p></div>
+            <div><p class="eyebrow">CREATOR WORKSPACE</p><h1>Workspace LIVE</h1><p class="muted">Tampilkan video LIVE langsung dari akun TikTok yang terhubung, tanpa cermin layar Android.</p></div>
             <span class="pill pill-soft" id="studio-orientation-label">AUTO ORIENTATION</span>
           </div>
           <div class="studio-layout">
             <article class="panel studio-stage-panel">
               <div class="panel-heading studio-panel-heading">
-                <div><h3>Layar LIVE</h3><p id="studio-screen-status">Menunggu koneksi Android Companion.</p></div>
+                <div><h3>Video LIVE TikTok</h3><p id="studio-screen-status">Menunggu sumber video dari akun TikTok.</p></div>
                 <span class="studio-live-pill" id="studio-live-pill"><i class="status-dot"></i> OFFLINE</span>
               </div>
               <div class="studio-stage-wrap">
                 <div class="studio-stage portrait" id="studio-stage">
-                  <img id="studio-screen-frame" alt="Cerminan layar TikTok LIVE dari Android" hidden>
+                  <video id="studio-live-video" playsinline webkit-playsinline autoplay muted controls preload="none" hidden aria-label="Video TikTok LIVE"></video>
                   <div class="studio-stage-empty" id="studio-stage-empty">
                     <div class="studio-empty-icon">▣</div>
-                    <strong>Belum ada gambar LIVE</strong>
-                    <p>Hubungkan LIVE, lalu buka aplikasi LiveFlow Companion di Android dan pilih “Mulai cermin layar”.</p>
-                    <small>Android 14+: pilih berbagi satu aplikasi dan pilih TikTok bila opsi tersedia. Android lama dapat membagikan seluruh layar.</small>
+                    <strong>Menunggu video LIVE</strong>
+                    <p>Hubungkan username TikTok LIVE. LiveFlow akan mencoba mengambil sumber video langsung dari room yang sama.</p>
+                    <small>Jika TikTok tidak menyediakan playback URL untuk room ini, gunakan tombol “Buka LIVE di TikTok”.</small>
                   </div>
                   <div class="studio-stage-overlay"><span class="studio-live-tag">● LIVE</span><span id="studio-frame-orientation">PORTRAIT</span></div>
                 </div>
               </div>
               <div class="studio-controls">
-                <label class="studio-control"><input type="checkbox" id="studio-video-enabled" checked><span><b>Tampilkan gambar</b><small>Perlihatkan cerminan layar TikTok</small></span></label>
-                <label class="studio-control"><input type="checkbox" id="studio-audio-enabled" checked><span><b>Suara notifikasi</b><small>Izinkan Companion memainkan alert dan TTS</small></span></label>
+                <label class="studio-control"><input type="checkbox" id="studio-video-enabled" checked><span><b>Tampilkan video LIVE</b><small>Tampilkan video akun yang terhubung</small></span></label>
+                <label class="studio-control"><input type="checkbox" id="studio-player-audio-enabled"><span><b>Suara video LIVE</b><small>Aktifkan audio video (perlu tindakan pengguna)</small></span></label>
+                <label class="studio-control"><input type="checkbox" id="studio-audio-enabled" checked><span><b>Suara alert Companion</b><small>Izinkan aplikasi pendamping memainkan alert dan TTS</small></span></label>
                 <label class="studio-orientation"><span>Orientasi</span><select id="studio-orientation"><option value="auto">Otomatis (deteksi layar)</option><option value="portrait">Potret 9:16</option><option value="landscape">Lanskap 16:9</option></select></label>
               </div>
-              <div class="studio-footnote"><strong>Catatan:</strong> gambar berasal dari screen sharing yang kamu izinkan di Android Companion, bukan dari stream video TikTok API. Tampilan preview dikirim sebagai cuplikan layar berkala dan tidak menangkap audio TikTok.</div>
+              <div class="studio-footnote"><strong>Catatan:</strong> pemutar mencoba menggunakan HLS URL dari metadata room TikTok melalui konektor komunitas tidak resmi. URL video dapat kedaluwarsa, dibatasi region, atau tidak tersedia. Workspace menyediakan tautan untuk membuka LIVE asli di TikTok sebagai fallback.</div>
             </article>
             <div class="studio-side-stack">
               <article class="panel studio-creator-card">
@@ -145,15 +147,15 @@
                 <div class="studio-status-row"><span>Status LIVE</span><b id="studio-live-status">Belum terhubung</b></div>
                 <div class="studio-status-row"><span>Penonton</span><b id="studio-viewers">—</b></div>
                 <div class="studio-status-row"><span>Judul LIVE</span><b id="studio-live-title">Belum tersedia</b></div>
-                <div class="studio-status-row"><span>Android audio</span><b id="studio-companion-status">Belum tersambung</b></div>
-                <div class="studio-status-row"><span>Cermin layar</span><b id="studio-mirror-status">Tidak aktif</b></div>
+                
+                <div class="studio-status-row"><span>Video LIVE</span><b id="studio-video-status">Menunggu sumber</b></div>
                 <button class="button button-primary button-block" id="studio-connect-shortcut" type="button">Atur koneksi LIVE</button>
                 <a class="button button-light button-block studio-tiktok-link" id="studio-open-tiktok" href="https://www.tiktok.com/live" target="_blank" rel="noopener">Buka TikTok LIVE ↗</a>
               </article>
               <article class="panel studio-help-card">
-                <div class="panel-heading"><div><h3>LiveFlow Companion</h3><p>Aplikasi Android untuk suara saat TikTok dibuka.</p></div><span class="pill pill-green">ANDROID</span></div>
-                <ol><li>Login dengan akun LiveFlow yang sama.</li><li>Tekan <b>Mulai audio latar</b>.</li><li>Opsional: tekan <b>Mulai cermin layar</b> dan izinkan perekaman layar.</li><li>Buka TikTok. Companion tetap menerima event dan membacakan alert melalui notifikasi layanan foreground.</li></ol>
-                <p class="field-help">Jika tidak ingin mengirim gambar, jangan aktifkan cermin layar. Audio Companion tetap bisa berjalan.</p>
+                <div class="panel-heading"><div><h3>Audio Companion</h3><p>Aplikasi native diperlukan untuk audio saat browser tidak aktif.</p></div><span class="pill pill-green">ANDROID</span></div>
+                <ol><li>Login dengan akun LiveFlow yang sama.</li><li>Tekan <b>Mulai audio latar</b>.</li><li>Buka TikTok. Companion menerima event dan memutar alert/TTS dari speaker perangkat.</li></ol>
+                <p class="field-help">Untuk iPhone diperlukan aplikasi iOS native. Safari/PWA tidak dapat menjamin audio dan koneksi terus berjalan setelah ditangguhkan.</p>
               </article>
             </div>
           </div>
@@ -285,8 +287,29 @@
             <article class="panel"><div class="panel-heading"><div><h3>Profil LIVE</h3><p>Username yang terakhir digunakan untuk koneksi.</p></div></div><div class="settings-profile"><div class="profile-avatar-large">LF</div><div class="profile-name"><strong id="settings-username">Belum diatur</strong><small>TikTok LIVE username</small></div><button class="button button-light" id="edit-username">Ubah username</button></div></article>
             <article class="panel"><div class="panel-heading"><div><h3>Statistik sesi</h3><p>Reset angka like, gift, follow, share, dan komentar.</p></div></div><div class="danger-row"><div><strong>Reset penghitung LIVE</strong><small>Tidak menghapus aksi, file audio, atau pengaturan.</small></div><button class="button button-danger" id="reset-counters">Reset statistik</button></div></article>
             <article class="panel"><div class="panel-heading"><div><h3>Akun LiveFlow</h3><p>Pengaturan dan file audio tersimpan di workspace akun ini.</p></div></div><div class="danger-row"><div><strong>Keluar dari akun</strong><small>Gunakan ini jika membuka LiveFlow di perangkat bersama.</small></div><button class="button button-light" id="logout-button">Keluar akun</button></div></article>
-            <article class="panel"><div class="panel-heading"><div><h3>Gunakan di HP</h3><p>Tambahkan LiveFlow ke layar utama agar terasa seperti aplikasi.</p></div><button class="button button-light" id="install-app-settings" type="button">＋ Pasang aplikasi</button></div><div class="mobile-install-copy"><p><strong>Android:</strong> buka LiveFlow di Chrome → menu ⋮ → Install app / Tambahkan ke layar utama.</p><p><strong>iPhone:</strong> buka LiveFlow di Safari → tombol Bagikan → Add to Home Screen / Tambahkan ke Layar Utama.</p><p class="field-help">PWA membantu akses dan menyimpan tampilan aplikasi. PWA tidak dapat menjamin koneksi TikTok dan audio terus aktif setelah aplikasi ditutup atau berjalan di latar belakang.</p></div></article>
-            <article class="panel"><div class="panel-heading"><div><h3>Tentang LiveFlow Studio</h3><p>Platform online untuk membantu interaksi TikTok LIVE.</p></div></div><div class="about-list"><div><span>Versi aplikasi</span><strong>2.0.9</strong></div><div><span>Penyimpanan</span><strong>Netlify Database</strong></div><div><span>Koneksi TikTok</span><strong>Konektor komunitas tidak resmi</strong></div><div><span>Hosting & database</span><strong>Kuota Netlify berlaku</strong></div></div></article>
+            <article class="panel web-push-panel">
+              <div class="panel-heading"><div><h3>Notifikasi latar lintas perangkat</h3><p>Gunakan Web Push agar Android, iPhone, laptop, dan desktop tetap menerima notifikasi saat LiveFlow tidak sedang terbuka.</p></div><span class="pill pill-soft" id="web-push-status">Belum diperiksa</span></div>
+              <div class="web-push-layout">
+                <div class="web-push-intro"><div class="web-push-icon">🔔</div><strong id="web-push-device-count">0 perangkat terdaftar</strong><small id="web-push-config-status">Memeriksa dukungan dan konfigurasi Web Push.</small><button class="button button-primary button-block" id="web-push-enable" type="button">Aktifkan notifikasi perangkat ini</button><button class="button button-light button-block" id="web-push-test" type="button">Kirim notifikasi tes</button><button class="button button-light button-block" id="web-push-refresh" type="button">Periksa status</button></div>
+                <div class="web-push-options">
+                  <label class="check-field"><input type="checkbox" id="web-push-enabled"><span><strong>Aktifkan notifikasi saat di latar</strong><small>Server mengirim bunyi notifikasi sistem saat dashboard di latar atau tidak terhubung.</small></span></label>
+                  <div class="web-push-event-grid">
+                    <label class="check-field"><input type="checkbox" id="web-push-comment"><span>Komentar (diringkas)</span></label>
+                    <label class="check-field"><input type="checkbox" id="web-push-gift"><span>Gift</span></label>
+                    <label class="check-field"><input type="checkbox" id="web-push-follow"><span>Follow</span></label>
+                    <label class="check-field"><input type="checkbox" id="web-push-share"><span>Share</span></label>
+                    <label class="check-field"><input type="checkbox" id="web-push-like"><span>Like (diringkas)</span></label>
+                    <label class="check-field"><input type="checkbox" id="web-push-join"><span>Penonton bergabung</span></label>
+                  </div>
+                  <button class="button button-primary" id="web-push-save" type="button">Simpan pengaturan notifikasi</button>
+                  <p class="field-help" id="web-push-help">iPhone/iPad: buka LiveFlow di Safari, pilih Bagikan → Tambahkan ke Layar Utama, buka ikon LiveFlow, lalu tekan Aktifkan notifikasi. Android dan desktop: gunakan browser yang mendukung Web Push dan izinkan notifikasi.</p>
+                  <p class="field-help">Saat website tidak aktif, suara yang tersedia adalah bunyi notifikasi sistem. TTS dinamis dan MP3 sendiri hanya diputar saat halaman aktif. Suara sistem mengikuti izin, Focus, volume, dan pengaturan notifikasi perangkat.</p>
+                </div>
+              </div>
+              <div class="web-push-device-list" id="web-push-device-list"><div class="empty-inline">Belum ada perangkat terdaftar.</div></div>
+            </article>
+            <article class="panel"><div class="panel-heading"><div><h3>Gunakan di HP</h3><p>Tambahkan LiveFlow ke layar utama agar terasa seperti aplikasi.</p></div><button class="button button-light" id="install-app-settings" type="button">＋ Pasang aplikasi</button></div><div class="mobile-install-copy"><p><strong>Android:</strong> buka LiveFlow di Chrome → menu ⋮ → Install app / Tambahkan ke layar utama.</p><p><strong>iPhone:</strong> buka LiveFlow di Safari → tombol Bagikan → Add to Home Screen / Tambahkan ke Layar Utama.</p><p class="field-help">PWA membantu akses dan menyimpan tampilan aplikasi. Untuk notifikasi latar, aktifkan Web Push di atas. Di iPhone, LiveFlow harus ditambahkan ke Layar Utama terlebih dahulu.</p></div></article>
+            <article class="panel"><div class="panel-heading"><div><h3>Tentang LiveFlow Studio</h3><p>Platform online untuk membantu interaksi TikTok LIVE.</p></div></div><div class="about-list"><div><span>Versi aplikasi</span><strong>2.2.1</strong></div><div><span>Penyimpanan</span><strong>Netlify Database</strong></div><div><span>Koneksi TikTok</span><strong>Konektor komunitas tidak resmi</strong></div><div><span>Hosting & database</span><strong>Kuota Netlify berlaku</strong></div></div></article>
           </div>
         </section>
       </div>

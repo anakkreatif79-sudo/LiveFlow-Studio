@@ -2,7 +2,7 @@
   "id": "/",
   "name": "LiveFlow Studio — Workspace LIVE",
   "short_name": "LiveFlow",
-  "description": "Ringkasan, Workspace LIVE, cermin layar Android, dan kontrol interaksi TikTok LIVE.",
+  "description": "LiveFlow Studio universal PWA dengan Web Push lintas perangkat.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

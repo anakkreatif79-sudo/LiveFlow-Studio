@@ -37,3 +37,22 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ## MyInstants link-out (v2.0.9)
 Workspace includes a link-out search to the official MyInstants website. LiveFlow does not scrape, hotlink, mirror, or automatically download sounds from MyInstants. Users may import a local audio file only after confirming they hold the necessary rights/permission for public livestream use. See MyInstants terms: https://www.myinstants.com/en/terms_of_use.html. Sound rights remain with their respective owners.
+
+
+- Hls.js 1.7.5 — digunakan dari jsDelivr CDN untuk memutar HLS pada browser yang tidak mendukung HLS secara native. License: Apache-2.0.
+- tiktok-live-connector — komunitas, reverse-engineered, bukan API resmi TikTok. Sumber: https://github.com/zerodytrash/TikTok-Live-Connector .
+
+
+## LiveFlow iOS Companion integration
+
+- SwiftUI, WebKit, UserNotifications, and XcodeGen are used for the native iOS companion shell. Apple platform frameworks are provided by the Apple SDK.
+- APNs delivery uses Node.js built-in HTTP/2 (`node:http2`) and the existing `jsonwebtoken` dependency; no APNs private key is distributed in this repository.
+- `LiveFlowAlert.wav` is an original short notification tone generated for this project.
+
+
+## web-push 4.0.0
+
+- Package: `web-push` 4.0.0
+- License: Mozilla Public License 2.0 (MPL-2.0)
+- Source: https://github.com/web-push-libs/web-push
+- Used for VAPID-authenticated encrypted Web Push delivery from the LiveFlow server.
