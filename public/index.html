@@ -11,9 +11,10 @@
   <link rel="apple-touch-icon" href="/icons/icon-192.png">
   <title>LiveFlow Studio</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/styles.css?v=2.0.5">
+  <link rel="stylesheet" href="/styles.css?v=2.0.9">
   <script src="/runtime-config.js"></script>
-  <script defer src="/app.js?v=2.0.5"></script>
+  <script defer src="/vendor/NoSleep.min.js"></script>
+  <script defer src="/app.js?v=2.0.9"></script>
 </head>
 <body>
   <div class="app-shell">
@@ -25,6 +26,7 @@
       <div class="workspace-label">WORKSPACE</div>
       <nav class="side-nav" aria-label="Navigasi utama">
         <button class="nav-item active" data-page="dashboard"><span class="nav-icon">⌂</span><span>Ringkasan</span></button>
+        <button class="nav-item" data-page="studio"><span class="nav-icon">▣</span><span>Workspace LIVE</span><span class="nav-live-indicator" id="studio-nav-live">●</span></button>
         <button class="nav-item" data-page="activity"><span class="nav-icon">◷</span><span>Aktivitas LIVE</span><span class="nav-count" id="event-count">0</span></button>
         <button class="nav-item" data-page="actions"><span class="nav-icon">✳</span><span>Aksi & Event</span></button>
         <button class="nav-item" data-page="voice"><span class="nav-icon">♫</span><span>Suara & TTS</span></button>
@@ -37,7 +39,7 @@
           <span><strong id="side-status-text">Belum terhubung</strong><small id="side-username">Hubungkan akun LIVE</small></span>
         </div>
         <button class="nav-item" data-page="settings"><span class="nav-icon">⚙</span><span>Pengaturan</span></button>
-        <div class="sidebar-foot">LIVEFLOW STUDIO <span>v2.0.5</span></div>
+        <div class="sidebar-foot">LIVEFLOW STUDIO <span>v2.0.8</span></div>
       </div>
     </aside>
 
@@ -72,6 +74,14 @@
             <div class="connect-error hidden" id="connect-error"></div>
           </div>
 
+          <div class="device-tools-card" aria-label="Kontrol perangkat">
+            <div class="device-tool-copy"><strong>Siap untuk LIVE?</strong><small id="keep-awake-status">Layar dapat tidur mengikuti pengaturan perangkat.</small></div>
+            <div class="device-tool-actions">
+              <button class="button button-light" id="keep-awake-button" type="button">☀️ Cegah layar tidur</button>
+              <button class="button button-light" id="install-app-button" type="button">＋ Pasang aplikasi</button>
+            </div>
+          </div>
+
           <div class="stats-grid">
             <article class="stat-card"><div class="stat-top"><span>Like masuk</span><span class="stat-icon mint">♡</span></div><strong id="stat-likes">0</strong><small>Total ketukan</small></article>
             <article class="stat-card"><div class="stat-top"><span>Total gift</span><span class="stat-icon peach">✧</span></div><strong id="stat-coins">0</strong><small>Koin terhitung</small></article>
@@ -96,6 +106,88 @@
             </article>
           </div>
           <div class="bottom-note"><span class="shield-mark">✓</span><span><strong>Privat di perangkatmu.</strong> Pengaturan dan file suara disimpan secara lokal di komputer ini.</span><button class="text-button" data-goto="settings">Detail pengaturan →</button></div>
+        </section>
+
+        <!-- WORKSPACE LIVE STUDIO -->
+        <section class="page" id="page-studio">
+          <div class="page-heading">
+            <div><p class="eyebrow">CREATOR WORKSPACE</p><h1>Workspace LIVE</h1><p class="muted">Pantau status LIVE dan tampilan layar TikTok dari perangkat Android Companion.</p></div>
+            <span class="pill pill-soft" id="studio-orientation-label">AUTO ORIENTATION</span>
+          </div>
+          <div class="studio-layout">
+            <article class="panel studio-stage-panel">
+              <div class="panel-heading studio-panel-heading">
+                <div><h3>Layar LIVE</h3><p id="studio-screen-status">Menunggu koneksi Android Companion.</p></div>
+                <span class="studio-live-pill" id="studio-live-pill"><i class="status-dot"></i> OFFLINE</span>
+              </div>
+              <div class="studio-stage-wrap">
+                <div class="studio-stage portrait" id="studio-stage">
+                  <img id="studio-screen-frame" alt="Cerminan layar TikTok LIVE dari Android" hidden>
+                  <div class="studio-stage-empty" id="studio-stage-empty">
+                    <div class="studio-empty-icon">▣</div>
+                    <strong>Belum ada gambar LIVE</strong>
+                    <p>Hubungkan LIVE, lalu buka aplikasi LiveFlow Companion di Android dan pilih “Mulai cermin layar”.</p>
+                    <small>Android 14+: pilih berbagi satu aplikasi dan pilih TikTok bila opsi tersedia. Android lama dapat membagikan seluruh layar.</small>
+                  </div>
+                  <div class="studio-stage-overlay"><span class="studio-live-tag">● LIVE</span><span id="studio-frame-orientation">PORTRAIT</span></div>
+                </div>
+              </div>
+              <div class="studio-controls">
+                <label class="studio-control"><input type="checkbox" id="studio-video-enabled" checked><span><b>Tampilkan gambar</b><small>Perlihatkan cerminan layar TikTok</small></span></label>
+                <label class="studio-control"><input type="checkbox" id="studio-audio-enabled" checked><span><b>Suara notifikasi</b><small>Izinkan Companion memainkan alert dan TTS</small></span></label>
+                <label class="studio-orientation"><span>Orientasi</span><select id="studio-orientation"><option value="auto">Otomatis (deteksi layar)</option><option value="portrait">Potret 9:16</option><option value="landscape">Lanskap 16:9</option></select></label>
+              </div>
+              <div class="studio-footnote"><strong>Catatan:</strong> gambar berasal dari screen sharing yang kamu izinkan di Android Companion, bukan dari stream video TikTok API. Tampilan preview dikirim sebagai cuplikan layar berkala dan tidak menangkap audio TikTok.</div>
+            </article>
+            <div class="studio-side-stack">
+              <article class="panel studio-creator-card">
+                <div class="studio-creator-top"><div class="studio-avatar" id="studio-avatar">LF</div><div><strong id="studio-username">Belum terhubung</strong><small id="studio-room-id">Room ID belum tersedia</small></div></div>
+                <div class="studio-status-row"><span>Status LIVE</span><b id="studio-live-status">Belum terhubung</b></div>
+                <div class="studio-status-row"><span>Penonton</span><b id="studio-viewers">—</b></div>
+                <div class="studio-status-row"><span>Judul LIVE</span><b id="studio-live-title">Belum tersedia</b></div>
+                <div class="studio-status-row"><span>Android audio</span><b id="studio-companion-status">Belum tersambung</b></div>
+                <div class="studio-status-row"><span>Cermin layar</span><b id="studio-mirror-status">Tidak aktif</b></div>
+                <button class="button button-primary button-block" id="studio-connect-shortcut" type="button">Atur koneksi LIVE</button>
+                <a class="button button-light button-block studio-tiktok-link" id="studio-open-tiktok" href="https://www.tiktok.com/live" target="_blank" rel="noopener">Buka TikTok LIVE ↗</a>
+              </article>
+              <article class="panel studio-help-card">
+                <div class="panel-heading"><div><h3>LiveFlow Companion</h3><p>Aplikasi Android untuk suara saat TikTok dibuka.</p></div><span class="pill pill-green">ANDROID</span></div>
+                <ol><li>Login dengan akun LiveFlow yang sama.</li><li>Tekan <b>Mulai audio latar</b>.</li><li>Opsional: tekan <b>Mulai cermin layar</b> dan izinkan perekaman layar.</li><li>Buka TikTok. Companion tetap menerima event dan membacakan alert melalui notifikasi layanan foreground.</li></ol>
+                <p class="field-help">Jika tidak ingin mengirim gambar, jangan aktifkan cermin layar. Audio Companion tetap bisa berjalan.</p>
+              </article>
+            </div>
+          </div>
+          <article class="panel studio-recent-panel"><div class="panel-heading"><div><h3>Aktivitas terbaru LIVE</h3><p>Event terbaru yang diterima server.</p></div><button class="text-button" data-goto="activity">Buka semua →</button></div><div class="event-list" id="studio-events"></div></article>
+
+          <!-- MyInstants sound discovery: external search + user-authorized local upload. -->
+          <article class="panel studio-soundboard-panel" id="studio-soundboard">
+            <div class="panel-heading studio-soundboard-heading">
+              <div><h3>MyInstants Soundboard</h3><p>Cari efek suara, lalu masukkan file yang memang boleh kamu gunakan ke Library LiveFlow.</p></div>
+              <a class="button button-light" href="https://www.myinstants.com/" target="_blank" rel="noopener noreferrer">Buka MyInstants ↗</a>
+            </div>
+            <div class="myinstants-search-row">
+              <label class="field"><span>Cari suara di MyInstants</span><input id="myinstants-query" type="search" maxlength="80" placeholder="Contoh: vine boom, applause, notification"></label>
+              <button class="button button-primary" id="myinstants-search-button" type="button">Cari suara ↗</button>
+            </div>
+            <div class="myinstants-quick-search" aria-label="Pencarian populer">
+              <button type="button" data-myinstants-query="vine boom">Vine boom</button>
+              <button type="button" data-myinstants-query="applause">Applause</button>
+              <button type="button" data-myinstants-query="notification">Notification</button>
+              <button type="button" data-myinstants-query="meme sound">Meme sound</button>
+              <button type="button" data-myinstants-query="whoosh">Whoosh</button>
+            </div>
+            <div class="myinstants-import-grid">
+              <div class="myinstants-import-copy">
+                <strong>Masukkan suara ke LiveFlow</strong>
+                <p>Di MyInstants, cari dan dengarkan suara. Bila situs menyediakan unduhan dan kamu memiliki hak/izin untuk menyiarkannya, simpan file ke perangkat lalu unggah di sini.</p>
+                <label class="myinstants-rights-check"><input id="myinstants-rights-check" type="checkbox"><span>Saya memiliki hak atau izin untuk memakai dan menyiarkan audio ini dalam LIVE publik.</span></label>
+              </div>
+              <label class="upload-zone myinstants-upload-zone" for="myinstants-file-upload"><span class="upload-symbol">↑</span><strong>Pilih file audio dari perangkat</strong><small>MP3, WAV, OGG, M4A, AAC · Maksimal 3 MB</small><input id="myinstants-file-upload" type="file" accept="audio/mpeg,audio/mp3,audio/wav,audio/ogg,audio/mp4,audio/aac,.mp3,.wav,.ogg,.m4a,.aac"></label>
+            </div>
+            <div class="myinstants-import-status" id="myinstants-import-status" role="status" aria-live="polite">Belum ada suara yang diimpor dari perangkat.</div>
+            <div class="myinstants-legal-note"><strong>Catatan hak cipta:</strong> LiveFlow tidak mengambil, mengunduh otomatis, menyalin, atau memutar-hotlink audio MyInstants. Pencarian membuka situs resminya di tab baru. Ketentuan MyInstants membatasi penggunaan situs dan menyatakan suara dapat dilindungi hak cipta; pastikan kamu memiliki izin pemegang hak untuk penggunaan publik/LIVE. <a href="https://www.myinstants.com/en/terms_of_use.html" target="_blank" rel="noopener noreferrer">Baca ketentuan MyInstants ↗</a></div>
+            <div class="workspace-sound-library-wrap"><div class="panel-subheading"><strong>Suara di Library LiveFlow</strong><small>File yang berhasil diunggah dapat dipilih di Aksi & Event.</small></div><div id="workspace-sound-library" class="workspace-sound-library"><div class="empty-inline">Belum ada suara di Library.</div></div></div>
+          </article>
         </section>
 
         <!-- ACTIVITY -->
@@ -142,7 +234,13 @@
               <div class="field setting-field"><span>Bahasa suara</span><select id="voice-language-filter"><option value="">Semua bahasa yang tersedia</option></select><small class="field-help" id="voice-language-help">Daftar bahasa mengikuti suara yang tersedia di HP atau komputer ini. Bahasa Jawa hanya muncul jika perangkat menyediakan suara Jawa.</small></div>
               <div class="field setting-field"><span>Pilihan suara</span><select id="voice-select"><option value="">Suara default perangkat</option></select><small class="field-help" id="voice-list-help">Suara berasal dari browser dan sistem operasi, bukan diunduh dari LiveFlow.</small></div>
               <div class="field setting-field"><span>Contoh kalimat untuk mencoba suara</span><input id="tts-test-text" type="text" maxlength="180" value="Halo! Selamat datang di LiveFlow Studio."><small class="field-help">Ketik kalimat dalam bahasa yang dipilih, lalu tekan Tes suara.</small></div>
-              <div class="field setting-field"><span>Tempat keluaran suara</span><select id="audio-output"><option value="dashboard">Speaker dashboard — langsung dari komputer</option></select><small class="field-help">Suara komentar, gift, follow, like, dan share diputar langsung dari tab LiveFlow. OBS tidak diperlukan untuk mendengarkan suara.</small></div>
+              <div class="field setting-field"><span>Tempat keluaran suara</span><select id="audio-output"><option value="dashboard">Speaker dashboard — langsung dari komputer</option></select><small class="field-help">Suara LIVE diputar langsung dari dashboard. OBS hanya pilihan tambahan untuk visual siaran.</small></div>
+              <div class="audio-queue-settings">
+                <div class="panel-subheading"><strong>Antrean audio</strong><small>MP3 dan TTS diputar bergantian, bukan bersamaan.</small></div>
+                <div class="setting-line"><div><strong>Bunyi alert / MP3</strong><small>Matikan jika hanya ingin mendengar TTS.</small></div><label class="switch"><input id="sound-alerts-enabled" type="checkbox" checked><span></span></label></div>
+                <div class="field setting-field"><span>Urutan pemutaran</span><select id="audio-priority"><option value="sound-first">Dahulukan MP3 / bunyi alert, lalu TTS</option><option value="speech-first">Dahulukan TTS, lalu MP3 / bunyi alert</option></select><small class="field-help">Jika dua jenis suara dipicu oleh event yang sama, suara pertama selesai dahulu sebelum suara berikutnya dimulai.</small></div>
+                <div class="audio-queue-status" id="audio-queue-status" aria-live="polite">Antrean audio kosong.</div>
+              </div>
               <div class="range-row"><label for="speech-rate">Kecepatan bicara <b id="rate-value">1.0×</b></label><input id="speech-rate" type="range" min="0.5" max="2" step="0.1" value="1"></div>
               <div class="range-row"><label for="speech-volume">Volume <b id="volume-value">90%</b></label><input id="speech-volume" type="range" min="0" max="1" step="0.05" value="0.9"></div>
               <div class="form-actions left"><button class="button button-primary" id="enable-audio" type="button">♬ Aktifkan suara browser</button><button class="button button-light" id="test-tts" type="button">▶ Tes suara</button><button class="button button-light" id="save-voice" type="button">Simpan pengaturan</button></div>
@@ -187,8 +285,8 @@
             <article class="panel"><div class="panel-heading"><div><h3>Profil LIVE</h3><p>Username yang terakhir digunakan untuk koneksi.</p></div></div><div class="settings-profile"><div class="profile-avatar-large">LF</div><div class="profile-name"><strong id="settings-username">Belum diatur</strong><small>TikTok LIVE username</small></div><button class="button button-light" id="edit-username">Ubah username</button></div></article>
             <article class="panel"><div class="panel-heading"><div><h3>Statistik sesi</h3><p>Reset angka like, gift, follow, share, dan komentar.</p></div></div><div class="danger-row"><div><strong>Reset penghitung LIVE</strong><small>Tidak menghapus aksi, file audio, atau pengaturan.</small></div><button class="button button-danger" id="reset-counters">Reset statistik</button></div></article>
             <article class="panel"><div class="panel-heading"><div><h3>Akun LiveFlow</h3><p>Pengaturan dan file audio tersimpan di workspace akun ini.</p></div></div><div class="danger-row"><div><strong>Keluar dari akun</strong><small>Gunakan ini jika membuka LiveFlow di perangkat bersama.</small></div><button class="button button-light" id="logout-button">Keluar akun</button></div></article>
-            <article class="panel"><div class="panel-heading"><div><h3>Gunakan di HP</h3><p>Tambahkan LiveFlow ke layar utama agar terasa seperti aplikasi.</p></div></div><div class="mobile-install-copy"><p><strong>Android:</strong> buka LiveFlow di Chrome → menu ⋮ → Install app / Tambahkan ke layar utama.</p><p><strong>iPhone:</strong> buka LiveFlow di Safari → tombol Bagikan → Add to Home Screen / Tambahkan ke Layar Utama.</p><p class="field-help">PWA membantu akses dan menyimpan tampilan aplikasi. PWA tidak dapat menjamin koneksi TikTok dan audio terus aktif setelah aplikasi ditutup atau berjalan di latar belakang.</p></div></article>
-            <article class="panel"><div class="panel-heading"><div><h3>Tentang LiveFlow Studio</h3><p>Platform online untuk membantu interaksi TikTok LIVE.</p></div></div><div class="about-list"><div><span>Versi aplikasi</span><strong>2.0.5</strong></div><div><span>Penyimpanan</span><strong>Netlify Database</strong></div><div><span>Koneksi TikTok</span><strong>Konektor komunitas tidak resmi</strong></div><div><span>Hosting & database</span><strong>Kuota Netlify berlaku</strong></div></div></article>
+            <article class="panel"><div class="panel-heading"><div><h3>Gunakan di HP</h3><p>Tambahkan LiveFlow ke layar utama agar terasa seperti aplikasi.</p></div><button class="button button-light" id="install-app-settings" type="button">＋ Pasang aplikasi</button></div><div class="mobile-install-copy"><p><strong>Android:</strong> buka LiveFlow di Chrome → menu ⋮ → Install app / Tambahkan ke layar utama.</p><p><strong>iPhone:</strong> buka LiveFlow di Safari → tombol Bagikan → Add to Home Screen / Tambahkan ke Layar Utama.</p><p class="field-help">PWA membantu akses dan menyimpan tampilan aplikasi. PWA tidak dapat menjamin koneksi TikTok dan audio terus aktif setelah aplikasi ditutup atau berjalan di latar belakang.</p></div></article>
+            <article class="panel"><div class="panel-heading"><div><h3>Tentang LiveFlow Studio</h3><p>Platform online untuk membantu interaksi TikTok LIVE.</p></div></div><div class="about-list"><div><span>Versi aplikasi</span><strong>2.0.9</strong></div><div><span>Penyimpanan</span><strong>Netlify Database</strong></div><div><span>Koneksi TikTok</span><strong>Konektor komunitas tidak resmi</strong></div><div><span>Hosting & database</span><strong>Kuota Netlify berlaku</strong></div></div></article>
           </div>
         </section>
       </div>

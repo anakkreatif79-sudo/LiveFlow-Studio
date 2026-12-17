@@ -1,9 +1,9 @@
 {
   "name": "liveflow-studio-netlify-only",
-  "version": "2.0.5",
+  "version": "2.0.9",
   "private": true,
   "type": "module",
-  "description": "Multi-user TikTok LIVE interaction dashboard powered only by Netlify Server and Netlify Database.",
+  "description": "Multi-user TikTok LIVE dashboard with Android Companion background audio and screen mirror controls.",
   "engines": {
     "node": ">=24.0.0"
   },
@@ -21,7 +21,8 @@
     "jsonwebtoken": "^9.0.2",
     "multer": "^2.0.2",
     "socket.io": "^4.8.1",
-    "tiktok-live-connector": "^2.6.0"
+    "tiktok-live-connector": "^2.6.0",
+    "nosleep.js": "0.12.0"
   },
   "devDependencies": {
     "netlify-cli": "^27.17.0"

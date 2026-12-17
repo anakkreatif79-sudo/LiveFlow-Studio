@@ -1,0 +1,14 @@
+LIVEFLOW STUDIO v2.0.9 — WORKSPACE MYINSTANTS SOUNDBOARD
+
+Tambahan:
+- Pencarian suara MyInstants dari Workspace membuka hasil pencarian di situs resmi pada tab baru.
+- Tombol pencarian, pencarian cepat (Vine boom, Applause, Notification, Meme sound, Whoosh).
+- Impor manual file audio lokal ke Library LiveFlow setelah pengguna mengunduhnya sendiri dari situs atau sumber lain.
+- Konfirmasi wajib bahwa pengguna memiliki hak/izin untuk penggunaan audio tersebut dalam LIVE publik.
+- File yang berhasil diimpor muncul di Library suara dan dapat dipilih pada Aksi & Event.
+- Tampilan mobile responsif.
+
+Batasan penting:
+- LiveFlow tidak melakukan scraping, hotlink, mirror, atau download otomatis dari MyInstants.
+- Ketentuan MyInstants membatasi penggunaan situs dan materi; suara dapat dilindungi hak cipta. Pengguna harus memperoleh izin yang sesuai untuk siaran publik/LIVE.
+- Search link memakai halaman resmi MyInstants: https://www.myinstants.com/en/search/?name=QUERY

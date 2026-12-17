@@ -1,20 +1,11 @@
-LIVEFLOW STUDIO v2.0.5 — PANDUAN UPDATE
+LIVEFLOW STUDIO v2.0.8 — PANDUAN DEPLOY
 
-1. Ekstrak ZIP. Upload ISI folder ini ke folder proyek yang sama di GitHub (folder Base directory yang saat ini dipakai). Timpa file lama; jangan membuat folder versi baru bersarang.
-2. Commit changes. Netlify seharusnya memulai deploy otomatis.
-3. Jangan ubah Base directory, jangan hapus LIVEFLOW_JWT_SECRET, dan jangan hapus database/migration lama.
-4. Tunggu deploy Published. Buka website lalu tekan Ctrl+F5 atau tutup-buka PWA agar cache baru terambil.
+1. Ekstrak ZIP. Upload ISI folder proyek langsung ke root repository GitHub. Pastikan package.json dan netlify.toml terlihat di root.
+2. Commit changes. Netlify akan memulai build otomatis. Untuk repository root, Base directory Netlify harus kosong.
+3. Pastikan LIVEFLOW_JWT_SECRET tetap tersimpan sebagai Environment Variable di Live app / Production. Jangan unggah secret ke GitHub.
+4. Netlify build command: npm run build; publish directory: public; Node version: 24 (juga diatur melalui netlify.toml).
+5. Workflow GitHub Actions akan membuat Android Companion APK ketika folder android-companion berubah. Lihat tab Actions → Build LiveFlow Companion APK → Artifact liveflow-companion-debug-apk.
+6. Setelah website Published, install APK Android Companion, login menggunakan akun LiveFlow yang sama, lalu mulai audio latar.
+7. Untuk gambar TikTok LIVE di Workspace, mulai Screen Mirror dan setujui dialog Android MediaProjection. Toggle Tampilkan gambar akan menjeda/melanjutkan pengiriman frame.
 
-FITUR BARU v2.0.5
-- Tampilan responsif HP/tablet dan PWA Add to Home Screen.
-- Login diingat di perangkat ini (localStorage, token 30 hari; logout dari Settings).
-- Filter bahasa dan pemilih suara yang memang tersedia di browser/perangkat.
-- Teks uji TTS dapat diubah.
-- Aksi komentar dapat membacakan balasan khusus; gunakan {user} dan {comment}. Balasan hanya audio lokal, tidak mengirim chat ke TikTok.
-- MP3 dapat dipakai sebagai sound alert, bukan voice cloning.
-
-BATASAN
-- Website/PWA tidak menjamin audio, TTS, atau koneksi LIVE tetap berjalan ketika pindah ke TikTok, browser ditutup, atau HP dikunci. Diperlukan aplikasi native pendamping untuk background operation yang andal.
-- Suara bahasa hanya sebanyak voice pack yang tersedia di perangkat/browser. Suara Jawa tidak otomatis ada di semua perangkat.
-- Voice cloning dari MP3 belum disertakan; butuh model/layanan khusus dan persetujuan pemilik suara.
-- TikTok connector tidak resmi dan dapat berubah sewaktu-waktu.
+PENTING: Jangan membuat folder proyek bertingkat di repository baru. Jangan hapus database atau LIVEFLOW_JWT_SECRET.

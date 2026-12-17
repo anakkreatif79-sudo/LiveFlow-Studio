@@ -1,0 +1,12 @@
+LIVEFLOW STUDIO v2.0.8
+
+- Workspace LIVE: auto portrait/landscape, status koneksi, viewer count, judul LIVE, room ID, event terbaru.
+- Toggle gambar menghentikan/melanjutkan frame upload dari Android Companion.
+- Toggle audio mengontrol suara Android Companion.
+- Android foreground audio bridge: Socket.IO + TTS/MP3 queue while TikTok is foreground.
+- Persistent service notification with Stop action.
+- Screen mirroring via user-approved Android MediaProjection at ~1.2-second JPEG snapshots.
+- TTS speechLanguage saved from browser voice selection and applied by Android engine where installed.
+- GitHub Actions workflow to produce a debug APK artifact.
+
+Not verified: no Android SDK/Gradle installed in this build environment; APK compilation and device runtime have not been tested here. JS syntax is checked.

@@ -1,0 +1,12 @@
+LIVEFLOW STUDIO v2.0.9 — PEMBARUAN WORKSPACE MYINSTANTS
+
+1. Ekstrak ZIP.
+2. Upload SELURUH ISI ZIP ke ROOT REPOSITORY GitHub yang terhubung ke Netlify (folder package.json, netlify.toml, public, netlify, scripts langsung tampak di root).
+3. Commit changes.
+4. Netlify akan deploy otomatis. Base directory tetap kosong jika repository menggunakan struktur root ini.
+5. Jangan hapus LIVEFLOW_JWT_SECRET atau database yang sudah ada.
+6. Setelah Published, tekan Ctrl+F5. Masuk Workspace LIVE → MyInstants Soundboard.
+7. Cari sound; hasil dibuka di situs MyInstants. Jika kamu memiliki hak/izin yang dibutuhkan, unduh file lewat fitur resmi situs, kembali ke LiveFlow, centang konfirmasi hak/izin, lalu pilih file lokal untuk upload.
+8. File masuk ke Library LiveFlow dan tersedia di Aksi & Event.
+
+Penting: tidak ada pencarian otomatis/scraping atau hotlink audio. Periksa lisensi/izin sebelum memutar suara pada siaran publik/LIVE.

@@ -50,7 +50,7 @@ function randomOverlayKey() { return randomBytes(24).toString('hex'); }
 function defaultWorkspace() {
   return {
     profile: { username: '' },
-    settings: { ttsEnabled: true, readComments: true, readGiftMessages: true, audioOutput: 'dashboard', voiceName: '', speechRate: 1, speechVolume: 0.9, alertDuration: 6 },
+    settings: { ttsEnabled: true, readComments: true, readGiftMessages: true, soundAlertsEnabled: true, audioPriority: 'sound-first', audioOutput: 'dashboard', voiceName: '', speechLanguage: 'id-ID', speechRate: 1, speechVolume: 0.9, alertDuration: 6 },
     goals: {
       likes: { label: 'Target Like', target: 1000, enabled: true },
       coins: { label: 'Target Gift', target: 1000, enabled: true },
@@ -72,7 +72,11 @@ function getSession(userId) {
       connectionState: { connected: false, connecting: false, username: '', roomId: '', error: '' },
       events: [],
       cooldowns: new Map(),
-      lastGoalValues: { likes: 0, coins: 0, follows: 0 }
+      lastGoalValues: { likes: 0, coins: 0, follows: 0 },
+      companionSockets: new Set(),
+      mirrorActive: false,
+      mirrorEnabled: true,
+      lastScreenFrameAt: 0
     });
   }
   return liveSessions.get(userId);
@@ -226,21 +230,36 @@ function matchAction(action, event) {
   if (event.type === 'like' && event.count < Math.max(1, numeric(trigger.threshold, 1))) return false;
   return true;
 }
-async function runActions(userId, workspace, event) {
+function defaultSpeechForEvent(event, settings) {
+  if (!settings?.ttsEnabled) return '';
+  if (event.type === 'comment' && settings.readComments && event.text) return `${event.user} mengatakan ${event.text}`;
+  if (event.type === 'gift' && settings.readGiftMessages) return `${event.user} mengirim ${event.gift}`;
+  return '';
+}
+async function runActions(userId, workspace, event, defaultTtsText = '') {
   const session = getSession(userId);
-  const firedActions = [];
-  for (const action of workspace.actions) {
-    if (!matchAction(action, event)) continue;
+  const eligible = workspace.actions.filter(action => {
+    if (!matchAction(action, event)) return false;
     const cooldown = Math.max(0, numeric(action.cooldown, 0));
     const last = session.cooldowns.get(action.id) || 0;
-    if (Date.now() - last < cooldown * 1000) continue;
+    return Date.now() - last >= cooldown * 1000;
+  });
+  const explicitSpeak = eligible.some(action => Boolean(action.effects?.speak));
+  const firedActions = [];
+  for (let index = 0; index < eligible.length; index += 1) {
+    const action = eligible[index];
     session.cooldowns.set(action.id, Date.now());
     const effects = action.effects || {};
     const message = renderTemplate(effects.message || '{user}', event);
+    const attachDefaultSpeech = index === 0 && !explicitSpeak && Boolean(defaultTtsText);
+    const speak = Boolean(effects.speak) || attachDefaultSpeech;
+    const ttsText = effects.ttsText
+      ? renderTemplate(effects.ttsText, event)
+      : attachDefaultSpeech ? defaultTtsText : message;
     await emitAlert(userId, workspace, {
       title: renderTemplate(effects.title || action.name, event), message, kind: event.type,
       soundUrl: effects.soundUrl || '', duration: effects.duration || workspace.settings.alertDuration,
-      speak: Boolean(effects.speak), ttsText: effects.ttsText ? renderTemplate(effects.ttsText, event) : message
+      speak, ttsText
     });
     firedActions.push(action);
   }
@@ -267,6 +286,7 @@ async function handleLiveEvent(userId, type, raw) {
     return;
   }
   addEvent(userId, event);
+  if (event.type === 'viewer') setConnectionState(userId, { viewerCount: event.count });
   if (event.type === 'like') workspace.counters.likes += event.count;
   if (event.type === 'gift') workspace.counters.coins += event.coins;
   if (event.type === 'follow') workspace.counters.follows += 1;
@@ -288,15 +308,16 @@ async function handleLiveEvent(userId, type, raw) {
   emitToUser(userId, 'state:update', buildPublicState(userId, workspace));
   io.to(overlayRoom(userId)).emit('state:update', buildOverlayState(workspace));
   io.to(overlayRoom(userId)).emit('goals:update', { goals: workspace.goals, counters: workspace.counters, event });
-  const firedActions = await runActions(userId, workspace, event);
-  // Every actionable LIVE event gets an audible dashboard notification, even
-  // when no custom action matches or a matching action is in cooldown.
+  const defaultTtsText = defaultSpeechForEvent(event, workspace.settings);
+  const firedActions = await runActions(userId, workspace, event, defaultTtsText);
+  // A default alert carries both its alert sound and speech in ONE socket
+  // payload, allowing the browser to serialize them in the user's chosen order.
   if (!firedActions.length && ['comment', 'gift', 'follow', 'share', 'like', 'join'].includes(event.type)) {
-    await emitAlert(userId, workspace, defaultEventAlert(event));
+    const alert = defaultEventAlert(event);
+    alert.speak = Boolean(defaultTtsText);
+    alert.ttsText = defaultTtsText;
+    await emitAlert(userId, workspace, alert);
   }
-  const hasSpeakAction = firedActions.some(action => action.effects?.speak);
-  if (event.type === 'comment' && workspace.settings.ttsEnabled && workspace.settings.readComments && event.text && !hasSpeakAction) await emitSpeak(userId, workspace, `${event.user} mengatakan ${event.text}`);
-  if (event.type === 'gift' && workspace.settings.ttsEnabled && workspace.settings.readGiftMessages && !hasSpeakAction) await emitSpeak(userId, workspace, `${event.user} mengirim ${event.gift}`);
 }
 function setConnectionState(userId, patch) {
   const session = getSession(userId);
@@ -338,7 +359,19 @@ async function connectToLive(userId, username) {
     const workspace = await getWorkspace(userId);
     workspace.profile.username = clean;
     await saveWorkspace(userId, workspace);
-    setConnectionState(userId, { connected: true, connecting: false, username: clean, roomId: connected?.roomId || connection.roomId || '', error: '' });
+    const roomInfo = connection.roomInfo || connected?.roomInfo || {};
+    const roomData = roomInfo?.data?.data || roomInfo?.data || roomInfo || {};
+    const room = roomData?.roomInfo || roomData?.room_info || roomData;
+    const owner = room?.owner || roomData?.owner || {};
+    const avatarList = owner?.avatar_thumb?.url_list || owner?.avatar_medium?.url_list || owner?.avatarLarger?.urlList || [];
+    setConnectionState(userId, {
+      connected: true, connecting: false, username: clean,
+      roomId: connected?.roomId || connection.roomId || '', error: '',
+      title: String(room?.title || roomData?.title || '').slice(0, 180),
+      displayName: String(owner?.nickname || owner?.display_id || clean).slice(0, 80),
+      avatarUrl: String(avatarList[0] || ''),
+      viewerCount: numeric(room?.user_count ?? room?.userCount ?? roomData?.user_count, 0)
+    });
     emitToUser(userId, 'state:update', buildPublicState(userId, workspace));
     return session.connectionState;
   } catch (error) {
@@ -467,9 +500,11 @@ app.put('/api/settings', async (req, res, next) => {
     const workspace = await getWorkspace(req.user.id); const body = req.body || {};
     workspace.settings = {
       ...workspace.settings, ttsEnabled: Boolean(body.ttsEnabled), readComments: Boolean(body.readComments), readGiftMessages: Boolean(body.readGiftMessages),
+      soundAlertsEnabled: body.soundAlertsEnabled !== false,
+      audioPriority: body.audioPriority === 'speech-first' ? 'speech-first' : 'sound-first',
       // LiveFlow plays audio directly from the dashboard; OBS is optional.
       audioOutput: 'dashboard',
-      voiceName: String(body.voiceName || '').slice(0, 100), speechRate: Math.min(2, Math.max(.5, numeric(body.speechRate, 1))),
+      voiceName: String(body.voiceName || '').slice(0, 100), speechLanguage: String(body.speechLanguage || 'id-ID').slice(0, 24), speechRate: Math.min(2, Math.max(.5, numeric(body.speechRate, 1))),
       speechVolume: Math.min(1, Math.max(0, numeric(body.speechVolume, .9))), alertDuration: Math.min(25, Math.max(2, numeric(body.alertDuration, 6)))
     };
     await saveWorkspace(req.user.id, workspace); emitToUser(req.user.id, 'state:update', buildPublicState(req.user.id, workspace));
@@ -541,13 +576,14 @@ app.post('/api/test-event', async (req, res, next) => {
     if (type === 'comment') workspace.counters.comments += 1;
     await saveWorkspace(userId, workspace);
     emitToUser(userId, 'state:update', buildPublicState(userId, workspace)); io.to(overlayRoom(userId)).emit('state:update', buildOverlayState(workspace));
-    const firedActions = await runActions(userId, workspace, event);
+    const defaultTtsText = defaultSpeechForEvent(event, workspace.settings);
+    const firedActions = await runActions(userId, workspace, event, defaultTtsText);
     if (!firedActions.length && ['comment', 'gift', 'follow', 'share', 'like', 'join'].includes(type)) {
-      await emitAlert(userId, workspace, defaultEventAlert(event));
+      const alert = defaultEventAlert(event);
+      alert.speak = Boolean(defaultTtsText);
+      alert.ttsText = defaultTtsText;
+      await emitAlert(userId, workspace, alert);
     }
-    const hasSpeakAction = firedActions.some(action => action.effects?.speak);
-    if (type === 'comment' && workspace.settings.ttsEnabled && workspace.settings.readComments && !hasSpeakAction) await emitSpeak(userId, workspace, `${event.user} mengatakan ${event.text}`);
-    if (type === 'gift' && workspace.settings.ttsEnabled && workspace.settings.readGiftMessages && !hasSpeakAction) await emitSpeak(userId, workspace, `${event.user} mengirim ${event.gift}`);
     res.json({ ok: true, event });
   } catch (error) { next(error); }
 });
@@ -576,6 +612,7 @@ io.use(async (socket, next) => {
   try {
     const token = String(socket.handshake.auth?.token || '');
     const overlayKey = String(socket.handshake.auth?.overlayKey || '');
+    socket.data.clientType = String(socket.handshake.auth?.clientType || 'dashboard').slice(0, 40);
     const user = token ? verifyToken(token) : null;
     if (user) {
       socket.data.userId = user.id; socket.data.scope = 'dashboard'; return next();
@@ -597,6 +634,53 @@ io.on('connection', async socket => {
       socket.emit('state:update', buildPublicState(userId, workspace));
       socket.emit('connection:update', getSession(userId).connectionState);
     }
+    const session = getSession(userId);
+    if (socket.data.clientType === 'android-audio-companion') {
+      session.companionSockets.add(socket.id);
+      io.to(userRoom(userId)).emit('device:companion-status', { connected: true });
+    } else if (socket.data.scope === 'dashboard') {
+      socket.emit('device:companion-status', { connected: session.companionSockets.size > 0 });
+      socket.emit('device:mirror-status', { active: session.mirrorActive, enabled: session.mirrorEnabled });
+    }
+    socket.on('device:screen-frame', payload => {
+      if (socket.data.scope !== 'dashboard' || socket.data.clientType !== 'android-screen-mirror') return;
+      const now = Date.now();
+      if (now - session.lastScreenFrameAt < 850) return;
+      const data = String(payload?.data || '');
+      if (!data.startsWith('data:image/jpeg;base64,') || data.length > 430000) return;
+      const width = Math.max(1, Math.min(900, Number(payload?.width) || 0));
+      const height = Math.max(1, Math.min(1800, Number(payload?.height) || 0));
+      if (!width || !height) return;
+      session.lastScreenFrameAt = now;
+      io.to(userRoom(userId)).emit('device:screen-frame', { data, width, height, timestamp: now });
+    });
+    socket.on('device:mirror-status', payload => {
+      if (socket.data.scope !== 'dashboard' || socket.data.clientType !== 'android-screen-mirror') return;
+      session.mirrorActive = Boolean(payload?.active);
+      session.mirrorEnabled = payload?.enabled !== false;
+      io.to(userRoom(userId)).emit('device:mirror-status', { active: session.mirrorActive, enabled: session.mirrorEnabled });
+    });
+    socket.on('device:audio-control', payload => {
+      if (socket.data.scope !== 'dashboard' || socket.data.clientType !== 'dashboard') return;
+      io.to(userRoom(userId)).emit('device:audio-control', { enabled: payload?.enabled !== false });
+    });
+    socket.on('device:mirror-control', payload => {
+      if (socket.data.scope !== 'dashboard' || socket.data.clientType !== 'dashboard') return;
+      session.mirrorEnabled = payload?.enabled !== false;
+      io.to(userRoom(userId)).emit('device:mirror-control', { enabled: session.mirrorEnabled });
+      io.to(userRoom(userId)).emit('device:mirror-status', { active: session.mirrorActive, enabled: session.mirrorEnabled });
+    });
+    socket.on('disconnect', () => {
+      if (socket.data.clientType === 'android-audio-companion') {
+        session.companionSockets.delete(socket.id);
+        io.to(userRoom(userId)).emit('device:companion-status', { connected: session.companionSockets.size > 0 });
+      }
+      if (socket.data.clientType === 'android-screen-mirror') {
+        session.mirrorActive = false;
+        session.mirrorEnabled = false;
+        io.to(userRoom(userId)).emit('device:mirror-status', { active: false, enabled: false });
+      }
+    });
   } catch { socket.disconnect(true); }
 });
 

@@ -1,0 +1,19 @@
+LIVEFLOW STUDIO v2.0.7
+
+WEB:
+- Added Workspace LIVE page with connection status, room id, event list, orientation auto/portrait/landscape, image visibility toggle and Companion alert-audio toggle.
+- Added authenticated screen-frame relay from Android Companion to the user workspace. Frames are limited to 1.2 seconds and JPEG payload size is capped.
+- Browser audio automatically pauses when Android Audio Companion is connected, reducing duplicate alerts.
+- TikTok live video is not embedded via a direct TikTok iframe because the supported official Embed Player documented by TikTok embeds posts, not LIVE sessions. The workspace screen preview therefore uses user-approved Android MediaProjection screen sharing.
+
+ANDROID COMPANION SOURCE:
+- Login to the existing LiveFlow account using HTTPS; session token stored in EncryptedSharedPreferences.
+- Foreground audio service (mediaPlayback) maintains Socket.IO connection and receives live:speak/live:alert events, playing TTS and MP3 sequentially.
+- Optional screen-mirroring foreground service (mediaProjection) captures an image every ~1.2s and sends JPEG snapshots to Workspace LIVE.
+- Android 14+ may offer app-only screen sharing; older Android versions may capture the full screen. Stop the mirror from its persistent notification.
+- Android background service execution is still subject to OS, OEM battery settings, notification permissions and server availability. This is not a guarantee against force-stop or power-off.
+
+TEST STATUS:
+- JavaScript syntax and static project checks are run by build script.
+- Android APK has not been built or tested on a physical device in this environment.
+- Actual TikTok LIVE video is shown only through user-approved screen mirroring, not a direct TikTok stream API.

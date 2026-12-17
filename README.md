@@ -1,36 +1,51 @@
-# LiveFlow Studio v2.0.5 — Mobile, Voice, Reply & Session Update
+# LiveFlow Studio v2.0.8 — Workspace LIVE & Android Companion
 
-## What changed
+## Fitur web
+- Halaman awal setelah login adalah Ringkasan.
+- Workspace LIVE menampilkan status koneksi, penonton, judul, room ID, dan cuplikan layar TikTok dari Android Companion.
+- Orientasi tampilan otomatis mengikuti portrait/landscape, atau dapat dipilih manual.
+- Toggle Tampilkan gambar sekarang benar-benar menjeda/melanjutkan pengiriman cuplikan layar dari Android Companion, bukan hanya menyembunyikan gambar lokal.
+- Toggle Suara notifikasi menyalakan/mematikan audio alert/TTS Companion.
+- Bahasa TTS yang dipilih di dashboard disimpan sebagai `speechLanguage` agar Android Companion menggunakan locale yang sama bila tersedia pada TTS engine perangkat.
 
-- Responsive dashboard adjustments for phones/tablets and safe-area insets.
-- PWA manifest, icons and service worker for install-to-home-screen and offline app-shell caching. Live events and server API still require an internet connection.
-- Persistent login option (checked by default). Tokens are stored in localStorage for this browser/device; JWT validity is 30 days. Users can log out from Settings. Do not enable this on a shared device.
-- Voice language filter and device voice list. It only shows voices actually supplied by the browser/operating system. Indonesian/Javanese and other languages appear only when that device has matching voice packs. `SpeechSynthesis.getVoices()` does not download or generate new languages.
-- Configurable test sentence for TTS preview.
-- Comment action now lets the creator set a custom spoken response, for example `Halo {user}, terima kasih sudah komentar: {comment}`. It is spoken locally in the dashboard; it does NOT post a reply into TikTok chat.
-- Existing uploaded MP3/WAV files can be assigned as alert sounds to actions. They play as recorded audio; this does not clone a speaker's voice to synthesize arbitrary text.
-- Fixed audio library delete to target the file ID.
+## Android Companion
+- Source app native berada di `android-companion/`.
+- Menggunakan foreground service `mediaPlayback` untuk menjaga koneksi event Socket.IO dan memainkan TTS/MP3 serial ketika pengguna membuka TikTok atau aplikasi lain.
+- Menampilkan notifikasi permanen dengan tindakan Hentikan.
+- Screen mirror menggunakan izin resmi Android MediaProjection; pengguna harus memulai dan menyetujui dialog capture.
+- Capture dikirim sebagai cuplikan JPEG sekitar 1.2 detik, bukan video full-FPS. Toggle gambar di Workspace menghentikan/melanjutkan upload frame.
+- Android 14+ mungkin menawarkan capture satu aplikasi; versi lama dapat meminta izin seluruh layar. Jangan mirror jika notifikasi atau informasi pribadi tidak boleh terkirim.
 
-## Background audio limitation (important)
+## Build APK melalui GitHub Actions
+1. Upload isi ZIP ini langsung ke root repository GitHub (pastikan `package.json`, `netlify.toml`, `public/`, `netlify/`, `android-companion/`, dan `.github/` terlihat di root).
+2. Workflow `.github/workflows/build-liveflow-companion.yml` berjalan otomatis ketika file Android diubah. Jika tidak berjalan, buka tab Actions dan pilih `Build LiveFlow Companion APK` → Run workflow.
+3. Setelah selesai, buka workflow run → Artifacts → unduh `liveflow-companion-debug-apk`.
+4. Ekstrak artifact dan pasang `app-debug.apk` pada Android. Ini debug APK untuk uji coba, bukan rilis Play Store.
 
-This is a website/PWA. A browser page can be throttled, suspended, or stopped when it is backgrounded, the browser is closed, or the operating system needs memory/battery. A service worker does not keep a live WebSocket or continuous speech engine running. This is particularly restrictive on iOS. Therefore this release does NOT promise continuous LIVE TTS/MP3 audio after switching into TikTok or locking the phone.
+## Cara menggunakan
+1. Buka website LiveFlow dan hubungkan username TikTok LIVE dari Ringkasan.
+2. Pasang dan buka LiveFlow Companion di Android. Masukkan URL HTTPS website, username dan password LiveFlow yang sama. Tekan Login & mulai audio latar.
+3. Pastikan notifikasi `LiveFlow Companion aktif` terlihat. Lalu buka TikTok; TTS dan alert diterima melalui foreground service Android.
+4. Untuk gambar LIVE di Workspace, kembali ke Companion → Mulai cermin layar → setujui dialog Android. Pilih TikTok bila ada opsi berbagi satu aplikasi. Kembali ke TikTok.
+5. Di Workspace, matikan/nyalakan `Tampilkan gambar` untuk menjeda/melanjutkan upload frame. Matikan/nyalakan `Suara notifikasi` untuk mengontrol suara Companion.
+6. Hentikan service dari notifikasi Companion setelah selesai LIVE.
 
-For reliable background alerts while using TikTok, a separate native companion application is required. Android can use a user-visible foreground service with persistent notification where permitted. iOS requires Apple-approved background capabilities; the system generally suspends apps in the background and the audio background mode is for genuine media playback, not arbitrary hidden execution. A web-only update cannot provide this reliably.
+## Batasan & privasi
+- Companion native saat ini hanya Android. Belum ada companion iOS. PWA iPhone tidak dapat menjamin audio berjalan ketika Safari ditangguhkan.
+- Android foreground service lebih cocok untuk audio latar, tetapi OS/OEM, force-stop, reboot, battery saver, atau server Netlify yang berhenti tetap dapat memutus layanan. Atur izin background/autostart/battery unrestricted bila perangkat menyediakan.
+- Pada Android 8 (API 26), screen mirror dapat menangkap seluruh layar. Pastikan tidak ada aplikasi/informasi pribadi di layar saat berbagi. Gambar dikirim melalui internet ke server LiveFlow milikmu.
+- Screen mirror berupa snapshot sekitar 1.2 detik, bukan video lancar full-FPS dan tidak mengambil audio TikTok.
+- TikTok event connector bersifat komunitas/tidak resmi; perubahan protokol TikTok dapat memengaruhi koneksi. Koneksi event tidak menyediakan live video stream, sehingga Workspace menggunakan Android MediaProjection.
+- Backend Netlify dan database harus tetap tersedia. Jika kredit Netlify habis/server berhenti, event dan audio latar tidak akan diterima.
 
-## Voice cloning limitation
+## Pembaruan v2.0.8
+- Kontrol gambar Workspace kini menjeda/melanjutkan pengiriman frame melalui service Android.
+- Status mirror membawa informasi aktif/dijeda.
+- Pilihan bahasa TTS disimpan ke setting server dan dibaca Android Companion dengan locale perangkat.
+- Perbaikan tindakan Hentikan pada notifikasi Audio Companion.
 
-Uploading an MP3 lets an action play that recording as-is. Cloning a voice so it can speak any new comment requires a voice-cloning model/service, adequate compute and permission from the voice owner. It is not included in this no-paid-provider build. Do not upload or clone someone else's voice without consent.
-
-## Deploy update
-
-Upload the contents of this ZIP to the same project root/base directory in GitHub, replacing the previous files, then commit. Keep the existing Netlify Base directory, `LIVEFLOW_JWT_SECRET`, and database. Netlify should trigger a deployment from the Git commit.
-
-No database schema migration is required for this update; custom spoken reply text uses the existing JSONB action `effects.ttsText` field.
-
-## Existing platform requirements
-
-- Node.js 24+ / Netlify Server Early Access.
-- `LIVEFLOW_JWT_SECRET` at least 32 random characters.
-- Netlify Database provisioned and migrations applied.
-- TikTok connection uses an unofficial community connector. Do not enter TikTok password/session cookie.
-- Netlify Server/Database usage is metered and can exhaust account credits.
+## v2.0.9 — MyInstants Soundboard di Workspace
+- Workspace memiliki pencarian suara MyInstants dengan tombol kategori/pencarian cepat. Hasil dibuka pada situs resmi MyInstants di tab baru.
+- Setelah memperoleh file audio dengan cara yang diizinkan dan memastikan hak penggunaan untuk siaran publik, pengguna dapat mengunggah file lokal ke Library LiveFlow.
+- Upload meminta konfirmasi hak/izin. File yang berhasil diunggah muncul di Library dan dapat dipilih pada Aksi & Event.
+- Integrasi tidak melakukan scraping, hotlink, mirror, atau download otomatis. MyInstants menyatakan penggunaan situs terbatas dan suara dapat dilindungi hak cipta; periksa persyaratan dan izin pemegang hak sebelum digunakan di LIVE.

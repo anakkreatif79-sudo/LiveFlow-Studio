@@ -1,0 +1,11 @@
+LIVEFLOW STUDIO v2.0.6
+
+- Login/reload langsung membuka Ringkasan.
+- Semua alert MP3/TTS masuk satu antrean serial; tidak saling tabrakan.
+- Pilih MP3/alert dahulu atau TTS dahulu.
+- Sakelar global untuk mematikan bunyi alert/MP3; TTS dapat dimatikan terpisah.
+- NoSleep.js 0.12.0 + Screen Wake Lock untuk menjaga layar tetap menyala ketika app foreground.
+- Tombol install PWA dan cache service worker v2.0.6.
+- Dashboard dan kontrol perangkat lebih baik di HP.
+
+BATASAN: NoSleep mencegah layar tidur saat LiveFlow aktif di depan; tidak dapat memaksa web/PWA tetap menjalankan suara dan WebSocket saat aplikasi TikTok foreground atau browser ditutup/dikunci. Butuh companion native untuk background operation yang lebih andal.

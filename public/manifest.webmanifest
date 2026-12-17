@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "LiveFlow Studio",
+  "name": "LiveFlow Studio — Workspace LIVE",
   "short_name": "LiveFlow",
-  "description": "Dashboard interaksi TikTok LIVE",
+  "description": "Ringkasan, Workspace LIVE, cermin layar Android, dan kontrol interaksi TikTok LIVE.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -22,5 +22,14 @@
       "type": "image/png",
       "purpose": "any"
     }
-  ]
+  ],
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "categories": [
+    "entertainment",
+    "utilities"
+  ],
+  "prefer_related_applications": false
 }
