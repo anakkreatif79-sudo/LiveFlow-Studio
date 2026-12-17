@@ -1,4 +1,4 @@
-const CACHE_NAME = 'liveflow-shell-v2.2.1';
+const CACHE_NAME = 'liveflow-shell-v2.2.3';
 const SHELL_FILES = [
   '/', '/index.html', '/styles.css?v=2.2.1', '/app.js?v=2.2.1',
   '/runtime-config.js', '/manifest.webmanifest', '/favicon.svg',

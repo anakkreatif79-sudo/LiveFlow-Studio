@@ -1,0 +1,23 @@
+LIVEFLOW STUDIO v2.2.3 — WEB-PUSH ESM IMPORT FIX
+
+Penyebab error v2.2.1/v2.2.2:
+- web-push 4.0.0 telah menjadi paket ESM-only.
+- Paket ini mengekspor API bernama dan tidak menyediakan default export.
+- `import webpush from "web-push"` menyebabkan SyntaxError: no default export.
+- `createRequire()` juga bukan solusi yang tepat untuk rilis ESM-only ini.
+
+Perbaikan pada v2.2.3:
+- Server menggunakan `import { setVapidDetails, sendNotification } from "web-push"`.
+- Generator VAPID menggunakan `import { generateVAPIDKeys } from "web-push"`.
+- GitHub Actions menjalankan generator dengan `node --input-type=module`.
+- Project check memeriksa pola impor tersebut agar regresi terdeteksi.
+
+Pembaruan:
+1. Ekstrak ZIP v2.2.3.
+2. Upload seluruh isi ZIP ke root repository GitHub, timpa file lama, lalu Commit changes.
+3. Base directory tetap kosong jika package.json dan netlify.toml berada di root.
+4. Build command: npm run build; Publish directory: public; Node: 24.
+5. Pertahankan LIVEFLOW_JWT_SECRET serta tiga variabel WEB_PUSH_VAPID_* yang sudah ada. Tidak perlu membuat VAPID baru.
+6. Tunggu deployment Netlify. Pastikan Deploy summary menunjukkan Server deployed.
+
+Pemeriksaan sintaks sumber berhasil dilakukan. npm install penuh tidak selesai dalam lingkungan pembuat ZIP karena timeout jaringan; deployment Netlify tetap perlu diverifikasi setelah commit.

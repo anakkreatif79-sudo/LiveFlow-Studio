@@ -5,7 +5,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
-import webpush from 'web-push';
+import { setVapidDetails, sendNotification } from 'web-push';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { getDatabase } from '@netlify/database';
 import { TikTokLiveConnection, WebcastEvent, ControlEvent } from 'tiktok-live-connector';
@@ -42,7 +42,7 @@ function getWebPushConfig() {
   const subject = String(process.env.WEB_PUSH_SUBJECT || '').trim();
   const configured = Boolean(publicKey && privateKey && subject && (subject.startsWith('mailto:') || subject.startsWith('https://')));
   if (configured) {
-    try { webpush.setVapidDetails(subject, publicKey, privateKey); }
+    try { setVapidDetails(subject, publicKey, privateKey); }
     catch (error) { console.warn('Web Push VAPID configuration invalid:', error.message); return { configured: false, publicKey: '', subject: '' }; }
   }
   return { configured, publicKey: configured ? publicKey : '', subject };
@@ -84,7 +84,7 @@ async function sendWebPushForEvent(userId, workspace, event) {
   const outcomes = await Promise.allSettled(rows.map(async row => {
     const subscription = { endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } };
     try {
-      await webpush.sendNotification(subscription, payload, { TTL: 90, urgency: 'high', topic: `lf-${event.type}`.slice(0, 32) });
+      await sendNotification(subscription, payload, { TTL: 90, urgency: 'high', topic: `lf-${event.type}`.slice(0, 32) });
     } catch (error) {
       if (error.statusCode === 404 || error.statusCode === 410) {
         await pool.query('DELETE FROM web_push_subscriptions WHERE id=$1 AND user_id=$2', [row.id, userId]);
@@ -674,7 +674,7 @@ app.post('/api/web-push/test', async (req, res, next) => {
     if (!rows.length) return res.status(404).json({ ok: false, error: 'Belum ada perangkat yang mengaktifkan notifikasi Web Push.' });
     const payload = JSON.stringify({ title: 'Tes notifikasi LiveFlow', body: 'Web Push berhasil diterima perangkat ini.', url: '/#settings', icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', eventType: 'test' });
     const outcomes = await Promise.allSettled(rows.map(async row => {
-      try { await webpush.sendNotification({ endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } }, payload, { TTL: 90, urgency: 'high' }); }
+      try { await sendNotification({ endpoint: row.endpoint, keys: { p256dh: row.p256dh, auth: row.auth } }, payload, { TTL: 90, urgency: 'high' }); }
       catch (error) {
         if (error.statusCode === 404 || error.statusCode === 410) await pool.query('DELETE FROM web_push_subscriptions WHERE id=$1 AND user_id=$2', [row.id, req.user.id]);
         throw error;

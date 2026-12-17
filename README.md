@@ -1,4 +1,4 @@
-# LiveFlow Studio v2.2.1 — Universal Web Push
+# LiveFlow Studio v2.2.3 — Universal Web Push
 
 LiveFlow is a single responsive PWA for Android, iPhone/iPad Home Screen web apps (iOS/iPadOS 16.4+), and desktop browsers.
 
@@ -20,7 +20,7 @@ Important limits:
 2. Connect the repository to Netlify with Base directory empty.
 3. Build command: `npm run build`; publish directory: `public`; Node: `24`.
 4. Configure `LIVEFLOW_JWT_SECRET`.
-5. Generate VAPID keys locally after `npm install` using `npm run vapid:generate`, or run `node -e "const w=require('web-push');console.log(w.generateVAPIDKeys())"`.
+5. Generate VAPID keys locally after `npm install` using `npm run vapid:generate`, or run `npm run vapid:generate`.
 6. Add these Netlify environment variables: `WEB_PUSH_VAPID_PUBLIC_KEY`, `WEB_PUSH_VAPID_PRIVATE_KEY`, and `WEB_PUSH_SUBJECT` (for example `mailto:your-real-contact-email`). The private key is secret; never commit it to GitHub.
 7. Deploy. Netlify Database migrations create the subscription table.
 8. Login to LiveFlow → Settings → Notifikasi latar lintas perangkat → enable this device, then enable the event types and save.

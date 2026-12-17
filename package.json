@@ -1,9 +1,9 @@
 {
   "name": "liveflow-studio-universal-pwa",
-  "version": "2.2.1",
+  "version": "2.2.3",
   "private": true,
   "type": "module",
-  "description": "LiveFlow Studio universal PWA with cross-platform Web Push notifications for background LIVE alerts.",
+  "description": "LiveFlow Studio universal PWA with cross-platform Web Push notifications; fixed web-push 4 ESM imports.",
   "engines": {
     "node": ">=24.0.0"
   },

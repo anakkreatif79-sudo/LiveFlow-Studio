@@ -1,4 +1,4 @@
-# Setup Web Push LiveFlow v2.2.1
+# Setup Web Push LiveFlow v2.2.3
 
 ## Environment variables Netlify
 

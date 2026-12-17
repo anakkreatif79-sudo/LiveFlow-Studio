@@ -50,6 +50,13 @@ if (!appJs.includes("$('#myinstants-rights-check')?.checked")) throw new Error('
 if (appJs.includes('fetch(\`https://www.myinstants.com') || appJs.includes('myinstants.com/media/sounds')) throw new Error('Direct MyInstants scraping or hotlinking must not be used.');
 if (!html.includes('web-push-enable') || !html.includes('web-push-save') || !html.includes('web-push-test')) throw new Error('Universal Web Push settings UI is missing.');
 if (!server.includes('sendWebPushForEvent') || !server.includes("app.post('/api/web-push/subscribe'") || !server.includes('WEB_PUSH_VAPID_PRIVATE_KEY')) throw new Error('Universal Web Push backend is missing.');
+if (!server.includes("import { setVapidDetails, sendNotification } from 'web-push'")) throw new Error('web-push v4 ESM named imports are missing.');
+if (server.includes("import webpush from 'web-push'") || server.includes("require('web-push')")) throw new Error('Legacy web-push default/CommonJS import remains.');
+const vapidGenerator = await fs.readFile(path.join(root, 'scripts/generate-vapid-keys.mjs'), 'utf8');
+if (!vapidGenerator.includes("import { generateVAPIDKeys } from 'web-push'")) throw new Error('VAPID generator must use web-push v4 ESM named export.');
+const vapidWorkflow = await fs.readFile(path.join(root, '.github/workflows/generate-web-push-keys.yml'), 'utf8');
+if (!vapidWorkflow.includes('node --input-type=module') || !vapidWorkflow.includes("import { generateVAPIDKeys } from 'web-push'")) throw new Error('VAPID GitHub Actions workflow must use ESM named import.');
+if (server.includes("import webpush from 'web-push'")) throw new Error('Invalid web-push default import remains.');
 const worker = await fs.readFile(path.join(root, 'public/service-worker.js'), 'utf8');
 if (!worker.includes("addEventListener('push'") || !worker.includes('showNotification')) throw new Error('Service Worker push notification handler is missing.');
-console.log('LiveFlow Studio v2.2.1 universal Web Push project checks passed.');
+console.log('LiveFlow Studio v2.2.3 universal Web Push ESM project checks passed.');

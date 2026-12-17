@@ -1,0 +1,9 @@
+LIVEFLOW STUDIO v2.2.3 — WEB-PUSH ESM FIX
+
+- Fixed Netlify Server startup error: web-push 4.0.0 has no default export.
+- Server imports named exports setVapidDetails and sendNotification.
+- VAPID generator imports named export generateVAPIDKeys.
+- GitHub Actions key-generation workflow now executes ESM with node --input-type=module.
+- Project check includes a regression guard for the ESM import style.
+- Service worker cache version and visible app version bumped to 2.2.3.
+- Existing VAPID keys and LIVEFLOW_JWT_SECRET remain valid; do not regenerate them.

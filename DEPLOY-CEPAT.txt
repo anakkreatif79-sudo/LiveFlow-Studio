@@ -1,11 +1,13 @@
-LIVEFLOW STUDIO v2.0.8 — PANDUAN DEPLOY
+LIVEFLOW STUDIO v2.2.3 — DEPLOY CEPAT
 
-1. Ekstrak ZIP. Upload ISI folder proyek langsung ke root repository GitHub. Pastikan package.json dan netlify.toml terlihat di root.
-2. Commit changes. Netlify akan memulai build otomatis. Untuk repository root, Base directory Netlify harus kosong.
-3. Pastikan LIVEFLOW_JWT_SECRET tetap tersimpan sebagai Environment Variable di Live app / Production. Jangan unggah secret ke GitHub.
-4. Netlify build command: npm run build; publish directory: public; Node version: 24 (juga diatur melalui netlify.toml).
-5. Workflow GitHub Actions akan membuat Android Companion APK ketika folder android-companion berubah. Lihat tab Actions → Build LiveFlow Companion APK → Artifact liveflow-companion-debug-apk.
-6. Setelah website Published, install APK Android Companion, login menggunakan akun LiveFlow yang sama, lalu mulai audio latar.
-7. Untuk gambar TikTok LIVE di Workspace, mulai Screen Mirror dan setujui dialog Android MediaProjection. Toggle Tampilkan gambar akan menjeda/melanjutkan pengiriman frame.
+Perbaikan utama: web-push 4.0.0 adalah ESM-only. Server dan generator sekarang menggunakan named exports.
 
-PENTING: Jangan membuat folder proyek bertingkat di repository baru. Jangan hapus database atau LIVEFLOW_JWT_SECRET.
+1. Ekstrak ZIP ini.
+2. Upload seluruh ISI ZIP langsung ke root repository GitHub yang terhubung ke Netlify; timpa file lama.
+3. Commit changes.
+4. Netlify: Base directory kosong, Build command `npm run build`, Publish directory `public`, Node `24`.
+5. Pertahankan Environment Variables yang sudah ada: LIVEFLOW_JWT_SECRET, WEB_PUSH_VAPID_PUBLIC_KEY, WEB_PUSH_VAPID_PRIVATE_KEY, WEB_PUSH_SUBJECT. Tidak perlu membuat ulang VAPID keys.
+6. Tunggu deploy selesai. Deploy summary harus menunjukkan Server deployed.
+7. Setelah Published, tes Settings → Notifikasi latar lintas perangkat → Kirim notifikasi tes.
+
+Jangan commit atau membagikan WEB_PUSH_VAPID_PRIVATE_KEY.
